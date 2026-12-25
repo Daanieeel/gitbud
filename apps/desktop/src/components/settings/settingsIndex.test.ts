@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { PAGES, PAGE_ORDER, SETTINGS, searchSettings } from "./settingsIndex";
+import { PAGES, PAGE_ORDER, searchSettings, settingEntry } from "./settingsIndex";
 
 describe("searchSettings", () => {
   test("finds settings across pages", () => {
@@ -17,6 +17,6 @@ describe("searchSettings", () => {
 
 test("every page is in the navigation and has settings", () => {
   expect([...PAGE_ORDER].sort()).toEqual(Object.keys(PAGES).sort());
-  const used = new Set(Object.values(SETTINGS).map((setting) => setting.page));
+  const used = new Set([...searchSettings("")].map((id) => settingEntry(id).page));
   expect([...used].sort()).toEqual(Object.keys(PAGES).sort());
 });
