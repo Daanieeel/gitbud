@@ -2,6 +2,7 @@ mod blame;
 mod commit_service;
 mod config;
 mod diff;
+mod editor_cli;
 mod git_shell;
 mod github;
 mod history;
@@ -2942,6 +2943,8 @@ pub fn run() {
             path_exists,
             open_in_terminal,
             open_in_editor,
+            editor_cli::get_editor_cli_status,
+            editor_cli::install_editor_cli,
             get_app_icon,
             get_repo_icon,
             get_settings,

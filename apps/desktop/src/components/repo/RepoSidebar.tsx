@@ -52,6 +52,7 @@ import { useWorkspaces } from "@/hooks/queries/useWorkspaces";
 import { useWorkspaceFilterStore } from "@/store/useWorkspaceFilterStore";
 import { useRepoSyncing } from "@/hooks/queries/useGitSync";
 import { api } from "@/lib/tauri";
+import { openInEditor } from "@/lib/openInEditor";
 import { cn } from "@gitbud/ui/utils";
 import { copyToClipboard } from "@/lib/clipboard";
 import { detectRemoteProvider, type RemoteProvider } from "@/lib/remote-provider";
@@ -281,10 +282,7 @@ function RepoRow({
         {(favoriteEditorOption || isCustomEditor) && (
           <ContextMenuItem
             onSelect={() => {
-              if (!favoriteEditorId) return;
-              void api
-                .openInEditor(repo.path, favoriteEditorId, customEditorCommand)
-                .catch((err) => toast.error(String(err)));
+              void openInEditor(repo.path);
             }}
           >
             {favoriteEditorOption ? (

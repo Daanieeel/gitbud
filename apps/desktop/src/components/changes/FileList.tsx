@@ -38,6 +38,7 @@ import { detectRemoteProvider, remoteFileUrl, type RemoteProvider } from "@/lib/
 import { FileTypeIcon } from "@/lib/file-icons";
 import { FileStatusIcon } from "@/lib/file-status";
 import { api } from "@/lib/tauri";
+import { openInEditor } from "@/lib/openInEditor";
 import { useRepoStore } from "@/store/useRepoStore";
 import { useBranches } from "@/hooks/queries/useBranches";
 import {
@@ -397,14 +398,8 @@ export const FileList = forwardRef<FileListHandle, FileListProps>(function FileL
                     {(favoriteEditorOption || isCustomEditor) && (
                       <ContextMenuItem
                         onSelect={() => {
-                          if (!repoPath || !favoriteEditorId) return;
-                          void api
-                            .openInEditor(
-                              `${repoPath}/${file.path}`,
-                              favoriteEditorId,
-                              customEditorCommand,
-                            )
-                            .catch((err) => toast.error(String(err)));
+                          if (!repoPath) return;
+                          void openInEditor(`${repoPath}/${file.path}`);
                         }}
                       >
                         {favoriteEditorOption ? (

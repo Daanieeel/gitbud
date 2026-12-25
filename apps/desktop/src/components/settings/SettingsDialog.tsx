@@ -58,6 +58,7 @@ import {
 import { UpdateChecker } from "./UpdateChecker";
 import { SigningSetupDialog } from "./SigningSetupDialog";
 import { EditorPicker } from "./EditorPicker";
+import { EditorCliStatus } from "./EditorCliStatus";
 import { AddSshIdentityDialog } from "@/components/github/AddSshIdentityDialog";
 import { EditGitHubIdentityDialog } from "@/components/github/EditGitHubIdentityDialog";
 import { CUSTOM_EDITOR_ID, customEditorName, findEditor } from "@/lib/editors";
@@ -714,6 +715,11 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                       </Button>
                     </EditorPicker>
                   </Row>
+                  {settings.favorite_editor && (
+                    <div className="flex justify-end py-1.5">
+                      <EditorCliStatus editorId={settings.favorite_editor} />
+                    </div>
+                  )}
                   <div className="flex flex-col gap-1.5 py-1.5">
                     <span className="text-sm text-muted-foreground">Open PR after creation</span>
                     <div className="flex gap-2">

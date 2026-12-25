@@ -6,6 +6,7 @@
 export const queryKeys = {
   workspaces: ["workspaces"] as const,
   installPlan: (tool: string) => ["install-plan", tool] as const,
+  editorCli: (editorId: string) => ["editor-cli", editorId] as const,
   lfsBinary: ["lfs-binary"] as const,
   customEditorIcon: (appPath: string) => ["custom-editor-icon", appPath] as const,
 

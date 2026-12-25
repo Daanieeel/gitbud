@@ -26,6 +26,15 @@ impl Platform {
     }
 }
 
+/// The user's own directory for the editor launchers GitBud links. Never needs elevation.
+pub fn user_bin_dir() -> Option<PathBuf> {
+    if Platform::current() == Platform::Windows {
+        return std::env::var_os("LOCALAPPDATA")
+            .map(|local| PathBuf::from(local).join("GitBud").join("bin"));
+    }
+    dirs::home_dir().map(|home| home.join(".local").join("bin"))
+}
+
 /// Install locations that may be missing from the inherited PATH.
 fn extra_dirs() -> Vec<PathBuf> {
     let env = |name: &str| std::env::var_os(name).map(PathBuf::from);
@@ -68,6 +77,7 @@ fn extra_dirs() -> Vec<PathBuf> {
             }
         }
     }
+    dirs.extend(user_bin_dir());
     dirs
 }
 

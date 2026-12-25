@@ -10,6 +10,7 @@ import type {
   ClosingIssueRef,
   CommitDetail,
   CommitEntry,
+  EditorCliStatus,
   InstallableTool,
   InstallOutcome,
   InstallPlan,
@@ -288,6 +289,9 @@ export const api = {
 
   pathExists: (path: string) => invoke<boolean>("path_exists", { path }),
   openInTerminal: (path: string) => invoke<void>("open_in_terminal", { path }),
+  getEditorCliStatus: (editor: string) =>
+    invoke<EditorCliStatus | null>("get_editor_cli_status", { editor }),
+  installEditorCli: (editor: string) => invoke<string>("install_editor_cli", { editor }),
   openInEditor: (path: string, editor: string, customAppPath: string | null) =>
     invoke<void>("open_in_editor", { path, editor, customAppPath }),
   getAppIcon: (appPath: string) => invoke<string | null>("get_app_icon", { appPath }),

@@ -1,30 +1,11 @@
+use crate::editor_cli;
+#[cfg(not(target_os = "macos"))]
+use crate::process_ext::NoWindowExt;
 #[cfg(target_os = "macos")]
 use base64::{engine::general_purpose::STANDARD, Engine};
 use std::process::Command;
 
-/// (editor id, macOS app name, CLI launcher command) — the macOS app name is used via `open -a`
-/// (works even if the editor never installed a CLI shim); the CLI command is the fallback for
-/// Windows/Linux, where there's no equivalent of `open -a` and we instead rely on whatever
-/// launcher script the editor's installer put on PATH (JetBrains Toolbox and VS Code both offer
-/// to do this; not guaranteed to be there, hence the "did you install the CLI shim" hint below).
-const EDITORS: &[(&str, &str, &str)] = &[
-    ("vscode", "Visual Studio Code", "code"),
-    ("webstorm", "WebStorm", "webstorm"),
-    ("rustrover", "RustRover", "rustrover"),
-    ("intellij", "IntelliJ IDEA", "idea"),
-    ("clion", "CLion", "clion"),
-    ("pycharm", "PyCharm", "pycharm"),
-    ("phpstorm", "PhpStorm", "phpstorm"),
-    ("rider", "Rider", "rider"),
-    ("goland", "GoLand", "goland"),
-    ("androidstudio", "Android Studio", "studio"),
-    ("xcode", "Xcode", "xcode"),
-    ("zed", "Zed", "zed"),
-    ("sublime", "Sublime Text", "subl"),
-    ("cursor", "Cursor", "cursor"),
-];
-
-/// Opens `path` in the user's chosen editor. `editor` is one of the ids in `EDITORS`, or
+/// Opens `path` in the user's chosen editor. `editor` is one of the ids in `editor_cli`, or
 /// `"custom"`, in which case `custom_app_path` is the absolute path to an app bundle (macOS
 /// `.app`) or executable (Windows `.exe`, Linux binary) the user picked via a file dialog.
 pub fn open_in_editor(
@@ -43,35 +24,59 @@ pub fn open_in_editor(
         }
         #[cfg(not(target_os = "macos"))]
         {
-            Command::new(app_path)
-                .arg(path)
-                .spawn()
-                .map_err(|e| e.to_string())?;
+            let mut command = Command::new(app_path);
+            command.arg(path);
+            // Only scripts get a console window of their own.
+            let app = app_path.to_ascii_lowercase();
+            if app.ends_with(".cmd") || app.ends_with(".bat") {
+                command.no_window();
+            }
+            command.spawn().map_err(|e| e.to_string())?;
         }
         return Ok(());
     }
 
-    let (_, mac_app_name, cli_command) = EDITORS
-        .iter()
-        .find(|(id, _, _)| *id == editor)
-        .ok_or_else(|| format!("Unknown editor: {editor}"))?;
+    let editor =
+        editor_cli::find_editor(editor).ok_or_else(|| format!("Unknown editor: {editor}"))?;
+    launch(path, editor)
+}
 
-    #[cfg(target_os = "macos")]
-    {
-        let _ = cli_command;
-        Command::new("open")
-            .args(["-a", mac_app_name, path])
-            .spawn()
-            .map_err(|e| e.to_string())?;
+/// macOS opens the app itself, so it works without a command-line launcher.
+#[cfg(target_os = "macos")]
+fn launch(path: &str, editor: &editor_cli::Editor) -> Result<(), String> {
+    let app = editor_cli::Roots::current()
+        .mac_app(editor)
+        .map(|app| app.display().to_string())
+        .unwrap_or_else(|| editor.name.to_string());
+    let output = Command::new("open")
+        .args(["-a", &app, path])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        return Err(format!(
+            "Couldn't open {}: {}",
+            editor.name,
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        Command::new(cli_command).arg(path).spawn().map_err(|_| {
-            format!(
-                "Couldn't launch '{cli_command}' — make sure {mac_app_name}'s command-line launcher is installed and on PATH"
-            )
-        })?;
-    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn launch(path: &str, editor: &editor_cli::Editor) -> Result<(), String> {
+    let failure = || {
+        format!(
+            "Couldn't launch '{}'. Make sure {}'s command-line launcher is installed and on PATH.",
+            editor.command, editor.name
+        )
+    };
+    // The resolved path: Windows never finds a `.cmd` launcher by its bare name.
+    let program = crate::tool_path::find_program(editor.command).ok_or_else(failure)?;
+    Command::new(program)
+        .arg(path)
+        .no_window()
+        .spawn()
+        .map_err(|_| failure())?;
     Ok(())
 }
 

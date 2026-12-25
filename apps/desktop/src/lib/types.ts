@@ -516,3 +516,11 @@ export interface InstallOutcome {
   manual_command: string | null;
   message: string | null;
 }
+
+export type EditorCliState = "installed" | "missing" | "app-missing" | "unsupported";
+
+export interface EditorCliStatus {
+  state: EditorCliState;
+  command: string;
+  editor_name: string;
+}
