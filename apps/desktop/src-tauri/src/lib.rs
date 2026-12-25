@@ -1,15 +1,17 @@
 mod blame;
 mod commit_service;
 mod config;
+mod conflict;
 mod diff;
 mod editor_cli;
+mod git_cli;
 mod git_shell;
 mod github;
+mod gitignore_rules;
 mod history;
 mod hunk;
 mod image_diff;
 mod lfs;
-mod merge3;
 mod package_manager;
 mod pr_cache;
 mod process_ext;
@@ -24,8 +26,10 @@ mod stash;
 mod submodules;
 mod system;
 mod tags;
+mod text_codec;
 mod tool_path;
 mod watch;
+mod wildmatch;
 mod workflows;
 mod workspaces;
 mod worktrees;
@@ -143,13 +147,6 @@ async fn ignore_folder(repo_path: String, folder_path: String) -> Result<(), Str
 #[tauri::command]
 async fn ignore_extension(repo_path: String, extension: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || repo::ignore_extension(&repo_path, &extension))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-async fn resolve_conflict(repo_path: String, path: String, side: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || repo::resolve_conflict(&repo_path, &path, &side))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -596,8 +593,64 @@ async fn update_all_submodules(app: AppHandle, repo_path: String) -> Result<(), 
 // --- blame ---
 
 #[tauri::command]
-async fn blame_file(repo_path: String, path: String) -> Result<Vec<blame::BlameLine>, String> {
-    tauri::async_runtime::spawn_blocking(move || blame::blame_file(&repo_path, &path))
+async fn blame_file(
+    repo_path: String,
+    path: String,
+    rev: Option<String>,
+) -> Result<blame::Blame, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        blame::blame_file(&repo_path, &path, rev.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+// --- .gitignore tab ---
+
+#[tauri::command]
+async fn read_gitignore(repo_path: String) -> Result<gitignore_rules::GitignoreFile, String> {
+    tauri::async_runtime::spawn_blocking(move || gitignore_rules::read(&repo_path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn write_gitignore(
+    repo_path: String,
+    content: String,
+    encoding: text_codec::Encoding,
+    expected: Option<String>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        gitignore_rules::write(&repo_path, &content, encoding, expected.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn analyze_gitignore(
+    repo_path: String,
+    content: String,
+) -> Result<gitignore_rules::Analysis, String> {
+    tauri::async_runtime::spawn_blocking(move || gitignore_rules::analyze(&repo_path, &content))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn check_ignore(
+    repo_path: String,
+    path: String,
+) -> Result<gitignore_rules::IgnoreCheck, String> {
+    tauri::async_runtime::spawn_blocking(move || gitignore_rules::check(&repo_path, &path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn untrack_files(repo_path: String, paths: Vec<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || gitignore_rules::untrack(&repo_path, &paths))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -847,29 +900,50 @@ async fn git_lfs_push(app: AppHandle, repo_path: String, branch: String) -> Resu
     .map_err(|e| e.to_string())?
 }
 
-// --- 3-way merge conflict view ---
+// --- merge conflict editor ---
 
 #[tauri::command]
-async fn get_conflict_sides(
+async fn get_conflict_document(
     repo_path: String,
     path: String,
-) -> Result<merge3::ConflictSides, String> {
-    tauri::async_runtime::spawn_blocking(move || merge3::get_conflict_sides(&repo_path, &path))
+) -> Result<conflict::ConflictDocument, String> {
+    tauri::async_runtime::spawn_blocking(move || conflict::load(&repo_path, &path))
         .await
         .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-async fn resolve_conflict_with_content(
+async fn save_conflict_resolution(
     repo_path: String,
     path: String,
     content: String,
-) -> Result<(), String> {
+    encoding: text_codec::Encoding,
+    expected_hash: Option<String>,
+    stage: bool,
+) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        merge3::resolve_conflict_with_content(&repo_path, &path, &content)
+        conflict::save(
+            &repo_path,
+            &path,
+            &content,
+            encoding,
+            expected_hash.as_deref(),
+            stage,
+        )
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn resolve_conflict_side(
+    repo_path: String,
+    path: String,
+    side: conflict::Side,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || conflict::resolve_side(&repo_path, &path, side))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 // --- commit signing (GPG or SSH) ---
@@ -3010,7 +3084,6 @@ pub fn run() {
             add_to_gitignore,
             ignore_folder,
             ignore_extension,
-            resolve_conflict,
             read_working_file,
             stage_hunk,
             stage_hunk_lines,
@@ -3085,8 +3158,14 @@ pub fn run() {
             check_lfs_files,
             git_lfs_pull,
             git_lfs_push,
-            get_conflict_sides,
-            resolve_conflict_with_content,
+            read_gitignore,
+            write_gitignore,
+            analyze_gitignore,
+            check_ignore,
+            untrack_files,
+            get_conflict_document,
+            save_conflict_resolution,
+            resolve_conflict_side,
             has_gpg,
             package_manager::get_install_plan,
             package_manager::install_tool,

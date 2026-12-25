@@ -11,7 +11,7 @@ import type { RepoEntry } from "@/lib/types";
  * back on whatever repo happens to be first in the sidebar. */
 const LAST_REPO_KEY = "last-selected-repo";
 
-export type RepoTab = "changes" | "history" | "pulls" | "issues" | "releases";
+export type RepoTab = "changes" | "history" | "pulls" | "issues" | "releases" | "gitignore";
 
 interface RepoState {
   repos: RepoEntry[];

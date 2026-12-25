@@ -28,12 +28,12 @@ import {
   NAV_GROUPS,
   PAGE_ORDER,
   PAGES,
-  SETTINGS,
+  settingEntry,
   searchSettings,
   type SettingsPageId,
 } from "./settingsIndex";
 
-const PAGE_VIEWS: Record<SettingsPageId, { icon: typeof SettingsIcon; View: React.FC }> = {
+const PAGE_VIEWS = {
   general: { icon: SettingsIcon, View: GeneralPage },
   sidebar: { icon: PanelLeftIcon, View: SidebarPage },
   diff: { icon: ColumnsIcon, View: DiffPage },
@@ -42,9 +42,12 @@ const PAGE_VIEWS: Record<SettingsPageId, { icon: typeof SettingsIcon; View: Reac
   accounts: { icon: UsersRoundIcon, View: AccountsPage },
   storage: { icon: HardDriveIcon, View: StoragePage },
   advanced: { icon: SlidersHorizontalIcon, View: AdvancedPage },
-};
+} satisfies Record<SettingsPageId, { icon: typeof SettingsIcon; View: React.FC }>;
 
-const ARROW_STEPS: Record<string, number> = { ArrowUp: -1, ArrowDown: 1 };
+const ARROW_STEPS = new Map([
+  ["ArrowUp", -1],
+  ["ArrowDown", 1],
+]);
 
 interface SettingsDialogProps {
   open: boolean;
@@ -57,7 +60,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const searching = query.trim().length > 0;
   const matches = searching ? searchSettings(query) : null;
   const shownPages = matches
-    ? PAGE_ORDER.filter((id) => [...matches].some((setting) => SETTINGS[setting].page === id))
+    ? PAGE_ORDER.filter((id) => [...matches].some((setting) => settingEntry(setting).page === id))
     : [page];
 
   const showPage = (id: SettingsPageId) => {
@@ -66,7 +69,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   };
 
   const handleArrows = (event: React.KeyboardEvent<HTMLElement>) => {
-    const step = ARROW_STEPS[event.key];
+    const step = ARROW_STEPS.get(event.key);
     if (!step) return;
     event.preventDefault();
     const next =

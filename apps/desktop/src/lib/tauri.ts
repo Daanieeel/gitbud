@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AheadBehind,
   AssignableUser,
-  BlameLine,
+  Blame,
   BranchInfo,
   BranchProtectionRequirements,
   CheckDetail,
@@ -19,7 +19,12 @@ import type {
   InstallableTool,
   InstallOutcome,
   InstallPlan,
-  ConflictSides,
+  ConflictDocument,
+  ConflictSideChoice,
+  TextEncoding,
+  GitignoreFile,
+  GitignoreAnalysis,
+  IgnoreCheck,
   CommitSearchResult,
   CommitVerification,
   CompareResult,
@@ -86,12 +91,40 @@ export const api = {
     invoke<void>("ignore_folder", { repoPath, folderPath }),
   ignoreExtension: (repoPath: string, extension: string) =>
     invoke<void>("ignore_extension", { repoPath, extension }),
-  resolveConflict: (repoPath: string, path: string, side: "ours" | "theirs") =>
-    invoke<void>("resolve_conflict", { repoPath, path, side }),
-  getConflictSides: (repoPath: string, path: string) =>
-    invoke<ConflictSides>("get_conflict_sides", { repoPath, path }),
-  resolveConflictWithContent: (repoPath: string, path: string, content: string) =>
-    invoke<void>("resolve_conflict_with_content", { repoPath, path, content }),
+  readGitignore: (repoPath: string) => invoke<GitignoreFile>("read_gitignore", { repoPath }),
+  writeGitignore: (
+    repoPath: string,
+    content: string,
+    encoding: TextEncoding,
+    expected: string | null,
+  ) => invoke<void>("write_gitignore", { repoPath, content, encoding, expected }),
+  analyzeGitignore: (repoPath: string, content: string) =>
+    invoke<GitignoreAnalysis>("analyze_gitignore", { repoPath, content }),
+  checkIgnore: (repoPath: string, path: string) =>
+    invoke<IgnoreCheck>("check_ignore", { repoPath, path }),
+  untrackFiles: (repoPath: string, paths: string[]) =>
+    invoke<void>("untrack_files", { repoPath, paths }),
+
+  getConflictDocument: (repoPath: string, path: string) =>
+    invoke<ConflictDocument>("get_conflict_document", { repoPath, path }),
+  saveConflictResolution: (
+    repoPath: string,
+    path: string,
+    content: string,
+    encoding: TextEncoding,
+    expectedHash: string | null,
+    stage: boolean,
+  ) =>
+    invoke<string>("save_conflict_resolution", {
+      repoPath,
+      path,
+      content,
+      encoding,
+      expectedHash,
+      stage,
+    }),
+  resolveConflictSide: (repoPath: string, path: string, side: ConflictSideChoice) =>
+    invoke<void>("resolve_conflict_side", { repoPath, path, side }),
 
   hasGpg: () => invoke<boolean>("has_gpg"),
   getInstallPlan: (tool: InstallableTool) => invoke<InstallPlan>("get_install_plan", { tool }),
@@ -198,8 +231,8 @@ export const api = {
   deleteTag: (repoPath: string, name: string) => invoke<void>("delete_tag", { repoPath, name }),
   pushTag: (repoPath: string, name: string) => invoke<void>("push_tag", { repoPath, name }),
 
-  blameFile: (repoPath: string, path: string) =>
-    invoke<BlameLine[]>("blame_file", { repoPath, path }),
+  blameFile: (repoPath: string, path: string, rev: string | null) =>
+    invoke<Blame>("blame_file", { repoPath, path, rev }),
 
   interactiveRebase: (repoPath: string, baseOid: string, todo: RebaseTodoItem[]) =>
     invoke<RebaseResult>("interactive_rebase", { repoPath, baseOid, todo }),

@@ -36,6 +36,7 @@
     "./diff-types": "./src/components/diff/types.ts",
     "./utils": "./src/lib/utils.ts",
     "./avatar-cache": "./src/lib/avatar-cache.tsx",
+    "./highlight": "./src/lib/highlight.ts",
     "./diff-settings": "./src/lib/diff-settings.tsx",
     "./styles.css": "./src/styles.css",
     "./fonts": "./src/fonts.ts"

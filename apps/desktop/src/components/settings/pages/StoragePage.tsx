@@ -32,10 +32,10 @@ function formatBytes(bytes: number): string {
 
 type CacheKind = "repo" | "avatar";
 
-const CLEAR: Record<CacheKind, () => Promise<unknown>> = {
+const CLEAR = {
   repo: () => api.clearRepoCache(),
   avatar: () => api.clearAvatarCache(),
-};
+} satisfies Record<CacheKind, () => Promise<void>>;
 
 async function loadSizes(): Promise<Record<CacheKind, number>> {
   const { repoBytes, avatarBytes } = await api.getCacheSizes();

@@ -1,6 +1,6 @@
 import { createContext, useContext, useId } from "react";
 import { cn } from "@gitbud/ui/utils";
-import { SETTINGS, type SettingId } from "./settingsIndex";
+import { settingEntry, type SettingId } from "./settingsIndex";
 
 /** The settings a search left over, `null` while not searching. */
 export const VisibleSettingsContext = createContext<ReadonlySet<SettingId> | null>(null);
@@ -57,7 +57,7 @@ export function SettingRow({ id, children, below }: SettingRowProps) {
   const isVisible = useIsVisible();
   const titleId = useId();
   if (!isVisible(id)) return null;
-  const { title, description } = SETTINGS[id];
+  const { title, description } = settingEntry(id);
   return (
     <div className="flex flex-col gap-2 px-4 py-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6">

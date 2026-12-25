@@ -215,25 +215,3 @@ export function useDiscardHunk(repoPath: string | null) {
     },
   });
 }
-
-export function useResolveConflict(repoPath: string | null) {
-  const invalidate = useInvalidateStatus(repoPath);
-  return useMutation({
-    mutationFn: ({ path, side }: { path: string; side: "ours" | "theirs" }) => {
-      if (!repoPath) throw new Error("no repo selected");
-      return api.resolveConflict(repoPath, path, side);
-    },
-    onSuccess: invalidate,
-  });
-}
-
-export function useResolveConflictWithContent(repoPath: string | null) {
-  const invalidate = useInvalidateStatus(repoPath);
-  return useMutation({
-    mutationFn: ({ path, content }: { path: string; content: string }) => {
-      if (!repoPath) throw new Error("no repo selected");
-      return api.resolveConflictWithContent(repoPath, path, content);
-    },
-    onSuccess: invalidate,
-  });
-}

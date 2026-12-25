@@ -20,7 +20,7 @@ import { githubFileUrl } from "@/lib/github-links";
 import { api } from "@/lib/tauri";
 import type { CommitSearchResult } from "@/lib/types";
 import { FileTypeIcon } from "@/lib/file-icons";
-import { FileStatusIcon } from "@/lib/file-status";
+import { FileStatusIcon, fileStatusKind } from "@/lib/file-status";
 import { FilePathLabel } from "@/components/changes/FilePathLabel";
 import { GenericFileMenuItems } from "@/components/changes/GenericFileMenuItems";
 import { ResizeHandle } from "@/components/layout/ResizeHandle";
@@ -200,6 +200,12 @@ export function HistoryTab() {
                       repoPath={repoPath}
                       path={path}
                       providerRef={selectedCommitOid ?? undefined}
+                      // A file this commit deleted only exists in its parent.
+                      blameRev={
+                        selectedCommitOid
+                          ? `${selectedCommitOid}${fileStatusKind(status) === "deleted" ? "^" : ""}`
+                          : undefined
+                      }
                       remoteInfo={remoteInfo}
                     />
                   </ContextMenuContent>

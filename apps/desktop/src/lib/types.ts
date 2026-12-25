@@ -1,3 +1,5 @@
+import type { MergeSources } from "@/lib/merge3";
+
 export type ChangeKind =
   | "added"
   | "modified"
@@ -27,7 +29,7 @@ export interface BranchInfo {
   is_remote: boolean;
 }
 
-import type { DiffHunk, FileDiff } from "@gitbud/ui/diff-types";
+import type { FileDiff } from "@gitbud/ui/diff-types";
 export type {
   LineKind,
   DiffLine,
@@ -81,12 +83,51 @@ export interface TagInfo {
   message: string | null;
 }
 
-export interface BlameLine {
-  line_no: number;
-  oid: string;
+export interface BlameCommit {
   author_name: string;
+  author_email: string;
   summary: string;
   timestamp: number;
+}
+
+export interface BlameLine {
+  line_no: number;
+  orig_line_no: number;
+  oid: string;
+  text: string;
+  previous: { oid: string; path: string } | null;
+}
+
+export interface Blame {
+  binary: boolean;
+  commits: Record<string, BlameCommit>;
+  lines: BlameLine[];
+}
+
+export interface GitignoreFile {
+  exists: boolean;
+  text: string;
+  encoding: TextEncoding;
+}
+
+export interface RuleMatches {
+  line: number;
+  count: number;
+  paths: string[];
+  tracked: string[];
+}
+
+export interface GitignoreAnalysis {
+  rules: RuleMatches[];
+  truncated: boolean;
+}
+
+export interface IgnoreCheck {
+  ignored: boolean;
+  source: string | null;
+  line: number | null;
+  pattern: string | null;
+  tracked: boolean;
 }
 
 export interface RebaseTodoItem {
@@ -118,17 +159,20 @@ export interface RepoEntry {
   origin_url: string | null;
 }
 
-export interface ConflictSide {
-  exists: boolean;
-  hunks: DiffHunk[];
+export type TextEncoding = "utf8" | "utf8-bom" | "utf16-le" | "utf16-be" | "latin1";
+
+export interface ConflictDocument extends MergeSources {
+  base_exists: boolean;
+  ours_exists: boolean;
+  theirs_exists: boolean;
+  binary: boolean;
+  encoding: TextEncoding;
+  working: string | null;
+  working_hash: string | null;
+  working_modified: boolean;
 }
 
-export interface ConflictSides {
-  base_exists: boolean;
-  base_text: string;
-  ours: ConflictSide;
-  theirs: ConflictSide;
-}
+export type ConflictSideChoice = "ours" | "theirs" | "delete";
 
 export interface LfsFileInfo {
   path: string;

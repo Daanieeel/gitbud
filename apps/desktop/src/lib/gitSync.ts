@@ -89,7 +89,9 @@ export async function runGitSync(
   });
 
   let unlisten: (() => void) | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
+    // Without progress output the operation still works, so a failed subscription is not fatal.
     unlisten = await listen<GitOutputLine>(eventChannel(eventId), (event) => {
       toast.loading(label, {
         id: eventId,
@@ -97,20 +99,21 @@ export async function runGitSync(
         cancel: cancelAction,
         closeButton: false,
       });
-    });
-    const settled = action().then(
+    }).catch(() => undefined);
+    // Wrapped, so that an `action` that throws before returning a promise is reported too.
+    const settled = (async () => action())().then(
       () => ({ ok: true as const }),
       (cause: unknown) => ({ ok: false as const, error: String(cause) }),
     );
     const timedOut = new Promise<"timeout">((resolve) => {
-      setTimeout(() => resolve("timeout"), SYNC_TIMEOUT_MS);
+      timer = setTimeout(() => resolve("timeout"), SYNC_TIMEOUT_MS);
     });
     const outcome = await Promise.race([settled, timedOut, cancelled]);
     // Stop reacting to further output lines the instant the outcome is known — a line arriving
     // right as the process exits (e.g. git's own "branch 'x' set up to track 'origin/x'." on a
     // first push) would otherwise re-render this toast as loading (with the Cancel button back)
     // after we've already moved on to rendering its final state below.
-    unlisten();
+    unlisten?.();
     unlisten = undefined;
     // sonner merges options into the existing toast for this id rather than replacing them, so
     // every final-state call below must explicitly clear `cancel`/`closeButton` — otherwise they
@@ -151,6 +154,7 @@ export async function runGitSync(
       toast.dismiss(eventId);
     }
   } finally {
+    clearTimeout(timer);
     unlisten?.();
   }
 }

@@ -11,7 +11,7 @@ export type SettingsPageId =
   | "storage"
   | "advanced";
 
-export const PAGES: Record<SettingsPageId, { title: string; description: string }> = {
+export const PAGES = {
   general: { title: "General", description: "Appearance, region and how GitBud keeps you posted." },
   sidebar: { title: "Sidebar", description: "How your repositories are listed." },
   diff: { title: "Diff", description: "How changes are compared and displayed." },
@@ -29,7 +29,7 @@ export const PAGES: Record<SettingsPageId, { title: string; description: string 
     title: "Advanced",
     description: "Git binary, file watching, backups and experiments.",
   },
-};
+} satisfies Record<SettingsPageId, { title: string; description: string }>;
 
 export const NAV_GROUPS: { label: string; pages: SettingsPageId[] }[] = [
   { label: "App", pages: ["general", "sidebar", "diff"] },
@@ -159,16 +159,18 @@ const entries = {
 
 export type SettingId = keyof typeof entries;
 
-export const SETTINGS: Record<SettingId, SettingEntry> = entries;
+export function settingEntry(id: SettingId): SettingEntry {
+  return entries[id];
+}
 
 /** The settings matching every word of `query`, in their own texts or their page's name. */
 export function searchSettings(query: string): Set<SettingId> {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  // SAFETY: `Object.keys` of `SETTINGS`, whose keys are exactly `SettingId`.
-  const ids = Object.keys(SETTINGS) as SettingId[];
+  // SAFETY: `Object.keys` of `entries`, whose keys are exactly `SettingId`.
+  const ids = Object.keys(entries) as SettingId[];
   return new Set(
     ids.filter((id) => {
-      const { page, title, description = "", keywords = "" } = SETTINGS[id];
+      const { page, title, description = "", keywords = "" } = settingEntry(id);
       const text = `${PAGES[page].title} ${title} ${description} ${keywords}`.toLowerCase();
       return words.every((word) => text.includes(word));
     }),

@@ -6,12 +6,12 @@ import { queryKeys } from "@/lib/queryKeys";
 import { api } from "@/lib/tauri";
 import type { EditorCliState } from "@/lib/types";
 
-const LABELS: Record<EditorCliState, (name: string) => string> = {
+const LABELS = {
   installed: () => "Editor CLI installed",
   missing: () => "Editor CLI not installed",
   "app-missing": (name) => `${name} doesn't seem to be installed`,
   unsupported: (name) => `${name} is not available on this platform`,
-};
+} satisfies Record<EditorCliState, (name: string) => string>;
 
 /** Whether the chosen editor's command-line launcher is there, with the install next to it. */
 export function EditorCliStatus({ editorId }: { editorId: string }) {

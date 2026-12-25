@@ -4,6 +4,7 @@ import {
   GitPullRequestIcon,
   HistoryIcon,
   TagIcon,
+  EyeOffIcon,
 } from "lucide-react";
 import { useRepoStore } from "@/store/useRepoStore";
 import { useStatus } from "@/hooks/queries/useRepoStatus";
@@ -16,6 +17,7 @@ const TABS = [
   { key: "pulls", label: "Pull Requests", icon: GitPullRequestIcon },
   { key: "issues", label: "Issues", icon: CircleDotIcon },
   { key: "releases", label: "Releases", icon: TagIcon },
+  { key: "gitignore", label: ".gitignore", icon: EyeOffIcon },
 ] as const;
 
 export function TabBar() {

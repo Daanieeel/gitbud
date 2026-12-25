@@ -12,6 +12,9 @@ import { UpstreamBanner } from "@/components/pr/UpstreamBanner";
 import { CommandPalette } from "@/components/palette/CommandPalette";
 import { ResolveDivergedPullDialog } from "@/components/repo/ResolveDivergedPullDialog";
 import { ResolveUnstagedPullDialog } from "@/components/repo/ResolveUnstagedPullDialog";
+import { ConflictEditorHost } from "@/components/conflict/ConflictEditorHost";
+import { BlameDialog } from "@/components/changes/BlameDialog";
+import { GitignoreTab } from "@/components/gitignore/GitignoreTab";
 import { Toaster } from "@gitbud/ui/sonner";
 import { TooltipProvider } from "@gitbud/ui/tooltip";
 import { AvatarCacheProvider } from "@gitbud/ui/avatar-cache";
@@ -191,6 +194,7 @@ function App() {
                         {activeTab === "pulls" && <PRTab />}
                         {activeTab === "issues" && <IssueTab />}
                         {activeTab === "releases" && <ReleaseTab />}
+                        {activeTab === "gitignore" && <GitignoreTab />}
                       </div>
                     </>
                   ) : (
@@ -211,6 +215,8 @@ function App() {
             />
             <ResolveDivergedPullDialog />
             <ResolveUnstagedPullDialog />
+            <ConflictEditorHost />
+            <BlameDialog />
           </div>
         </DiffSettingsProvider>
       </AvatarCacheProvider>
