@@ -240,8 +240,10 @@ export function MergePRDialog({
             <span className="shrink-0 pr-4 text-muted-foreground">#{pr.number}</span>
           </DialogTitle>
         </DialogHeader>
-        <div className="flex flex-col gap-3">
-          <div className="flex min-w-0 items-center gap-2 text-sm">
+        {/* Only this part scrolls in a small window, so the merge button stays in reach. The
+         * negative margin keeps focus rings from being clipped. */}
+        <div className="-mx-1 flex min-h-0 flex-col gap-3 overflow-y-auto px-1 py-1">
+          <div className="flex min-w-0 shrink-0 items-center gap-2 text-sm">
             <SingleSelectField
               options={baseOptions.map((name) => ({
                 key: name,
@@ -376,7 +378,7 @@ export function MergePRDialog({
             value={commitMessage}
             onChange={setCommitMessage}
             onUploadImage={uploadImage}
-            className="min-h-[120px]"
+            className="max-h-[30vh] min-h-[120px] shrink-0"
           />
         </div>
         <DialogFooter className="sm:items-center sm:gap-4">
