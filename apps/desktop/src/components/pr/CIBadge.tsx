@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CheckCircle2Icon, CircleDashedIcon, XCircleIcon } from "lucide-react";
 import { useCheckRuns } from "@/hooks/queries/useCheckRuns";
 import { useNetworkStore } from "@/store/useNetworkStore";
+import { CheckDetailDialog } from "@/components/ci/CheckDetailDialog";
 import { CheckRunsRefresh } from "./CheckRunsRefresh";
 import type { CheckRun } from "@/lib/types";
 import { Popover, PopoverContent, PopoverTrigger } from "@gitbud/ui/popover";
@@ -89,6 +90,7 @@ export function CIBadge({ repoPath, login, sha, pollIntervalMs = null }: CIBadge
   } = useCheckRuns(repoPath, login, sha, pollIntervalMs);
   const [open, setOpen] = useState(false);
   const offline = useNetworkStore((s) => s.offline);
+  const [detail, setDetail] = useState<CheckRun | null>(null);
 
   if (runs === null || runs.length === 0) return null;
   const overall = overallFrom(runs);
@@ -121,23 +123,32 @@ export function CIBadge({ repoPath, login, sha, pollIntervalMs = null }: CIBadge
             />
           </div>
           {runs.map((run) => (
-            <a
-              key={run.name}
-              href={run.html_url}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent"
+            <button
+              key={run.html_url}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpen(false);
+                setDetail(run);
+              }}
+              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm focus-ring hover:bg-accent"
             >
               {runIcon(run)}
               <span className="min-w-0 flex-1 truncate">{run.name}</span>
               <span className="shrink-0 text-xs text-muted-foreground">{runStatusLabel(run)}</span>
-            </a>
+            </button>
           ))}
         </PopoverContent>
       </Popover>
       <TooltipContent>
         {offline ? `CI: ${overall}; cached while offline, may be outdated` : `CI: ${overall}`}
       </TooltipContent>
+      <CheckDetailDialog
+        repoPath={repoPath}
+        login={login}
+        run={detail}
+        onClose={() => setDetail(null)}
+      />
     </Tooltip>
   );
 }

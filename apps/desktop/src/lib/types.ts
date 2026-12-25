@@ -353,6 +353,86 @@ export interface CheckRun {
   completed_at: string | null;
 }
 
+export interface CiStep {
+  number: number;
+  name: string;
+  status: string;
+  conclusion: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+export interface CheckAnnotation {
+  path: string;
+  start_line: number;
+  end_line: number;
+  level: string | null;
+  title: string | null;
+  message: string | null;
+}
+
+export interface CheckDetail {
+  name: string;
+  status: string;
+  conclusion: string | null;
+  url: string;
+  started_at: string | null;
+  completed_at: string | null;
+  /** Set when the check is a CI job with steps and a log. */
+  job: { id: string; run_id: string; steps: CiStep[] } | null;
+  /** Set for checks that only report a result. */
+  report: {
+    provider_name: string | null;
+    title: string | null;
+    summary: string | null;
+    text: string | null;
+    external_url: string | null;
+    annotations: CheckAnnotation[];
+    annotations_total: number;
+  } | null;
+}
+
+export interface JobLog {
+  text: string;
+  /** Bytes dropped from the start because of the size cap. */
+  omitted_bytes: number;
+}
+
+export interface ReleaseAsset {
+  id: string;
+  name: string;
+  size: number;
+  download_count: number | null;
+  url: string;
+}
+
+export interface Release {
+  id: string;
+  name: string;
+  tag: string;
+  body: string | null;
+  author_login: string | null;
+  author_avatar_url: string | null;
+  created_at: string;
+  published_at: string | null;
+  draft: boolean;
+  prerelease: boolean;
+  latest: boolean;
+  url: string;
+  target: string;
+  assets: ReleaseAsset[];
+}
+
+export interface ReleasePage {
+  releases: Release[];
+  has_more: boolean;
+}
+
+export interface ReleaseCommit {
+  sha: string;
+  summary: string;
+}
+
 export interface CommitVerification {
   verified: boolean;
   reason: string;

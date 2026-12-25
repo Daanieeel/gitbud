@@ -22,14 +22,14 @@ fn send_err(err: reqwest::Error) -> String {
 
 /// A REST client bound to one GitHub host (github.com or a GHES instance) and one token.
 /// `get`/`post`/`put` take a path relative to the API base, e.g. "/repos/{owner}/{repo}/pulls".
-struct GhClient {
+pub(super) struct GhClient {
     http: reqwest::Client,
     base: String,
     graphql: String,
 }
 
 impl GhClient {
-    fn new(host: &str, token: &str) -> Result<Self, String> {
+    pub(super) fn new(host: &str, token: &str) -> Result<Self, String> {
         use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, AUTHORIZATION, USER_AGENT as UA};
         let mut headers = HeaderMap::new();
         headers.insert(
@@ -57,34 +57,34 @@ impl GhClient {
         })
     }
 
-    fn url(&self, path: &str) -> String {
+    pub(super) fn url(&self, path: &str) -> String {
         format!("{}{}", self.base, path)
     }
 
-    fn get(&self, path: &str) -> reqwest::RequestBuilder {
+    pub(super) fn get(&self, path: &str) -> reqwest::RequestBuilder {
         self.http.get(self.url(path))
     }
 
-    fn post(&self, path: &str) -> reqwest::RequestBuilder {
+    pub(super) fn post(&self, path: &str) -> reqwest::RequestBuilder {
         self.http.post(self.url(path))
     }
 
-    fn put(&self, path: &str) -> reqwest::RequestBuilder {
+    pub(super) fn put(&self, path: &str) -> reqwest::RequestBuilder {
         self.http.put(self.url(path))
     }
 
-    fn patch(&self, path: &str) -> reqwest::RequestBuilder {
+    pub(super) fn patch(&self, path: &str) -> reqwest::RequestBuilder {
         self.http.patch(self.url(path))
     }
 
-    fn delete(&self, path: &str) -> reqwest::RequestBuilder {
+    pub(super) fn delete(&self, path: &str) -> reqwest::RequestBuilder {
         self.http.delete(self.url(path))
     }
 
     /// GitHub Projects (v2) has no REST surface — `query`/`variables` go straight to the
     /// GraphQL endpoint. Unlike REST, GraphQL returns 200 even on a semantic failure, with the
     /// problem described in an `errors` array instead, so that has to be checked explicitly.
-    async fn graphql<T: for<'de> Deserialize<'de>>(
+    pub(super) async fn graphql<T: for<'de> Deserialize<'de>>(
         &self,
         query: &str,
         variables: serde_json::Value,
@@ -172,7 +172,9 @@ fn rate_limit_wait(res: &reqwest::Response) -> Option<std::time::Duration> {
 /// its secondary rate limit during totally ordinary use. Falls back to a plain send when the
 /// request body can't be cloned for a retry (only possible for a streamed body — none of this
 /// file's requests use one).
-async fn send_checked(builder: reqwest::RequestBuilder) -> Result<reqwest::Response, String> {
+pub(super) async fn send_checked(
+    builder: reqwest::RequestBuilder,
+) -> Result<reqwest::Response, String> {
     check(send_with_retry(builder).await?).await
 }
 

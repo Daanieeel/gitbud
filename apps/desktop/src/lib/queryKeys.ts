@@ -77,6 +77,17 @@ export const queryKeys = {
   compare: (repoPath: string, login: string, base: string, head: string) =>
     ["pr-compare", repoPath, login, base, head] as const,
 
+  // CI check details.
+  ciCheck: (repoPath: string, login: string, checkUrl: string) =>
+    ["ci-check", repoPath, login, checkUrl] as const,
+  ciJobLog: (repoPath: string, login: string, jobId: string) =>
+    ["ci-job-log", repoPath, login, jobId] as const,
+
+  // Releases tab.
+  releaseList: (repoPath: string, login: string) => ["release-list", repoPath, login] as const,
+  releaseCommit: (repoPath: string, login: string, reference: string) =>
+    ["release-commit", repoPath, login, reference] as const,
+
   // Issues tab.
   issueList: (repoPath: string, login: string, filter: string) =>
     ["issue-list", repoPath, login, filter] as const,

@@ -28,6 +28,10 @@ const REPO_SCOPED_PR_PREFIXES = [
   "issue-list",
   "issue-meta",
   "issue-relationships",
+  "ci-check",
+  "ci-job-log",
+  "release-list",
+  "release-commit",
 ] as const;
 
 /** Frees every PR-related query cached for `repoPath` — called when the Pulls tab is left

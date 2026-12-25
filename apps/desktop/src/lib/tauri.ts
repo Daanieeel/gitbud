@@ -5,7 +5,12 @@ import type {
   BlameLine,
   BranchInfo,
   BranchProtectionRequirements,
+  CheckDetail,
   CheckRun,
+  JobLog,
+  Release,
+  ReleaseCommit,
+  ReleasePage,
   CherryPickResult,
   ClosingIssueRef,
   CommitDetail,
@@ -693,6 +698,20 @@ export const api = {
     }),
   githubListCheckRuns: (repoPath: string, login: string, sha: string) =>
     invoke<CheckRun[]>("github_list_check_runs", { repoPath, login, sha }),
+  githubGetCheckDetail: (repoPath: string, login: string, checkUrl: string) =>
+    invoke<CheckDetail>("github_get_check_detail", { repoPath, login, checkUrl }),
+  githubGetJobLog: (repoPath: string, login: string, jobId: string) =>
+    invoke<JobLog>("github_get_job_log", { repoPath, login, jobId }),
+  githubRerunFailedJobs: (repoPath: string, login: string, runId: string) =>
+    invoke<void>("github_rerun_failed_jobs", { repoPath, login, runId }),
+  githubListReleases: (repoPath: string, login: string, page: number) =>
+    invoke<ReleasePage>("github_list_releases", { repoPath, login, page }),
+  getCachedReleases: (repoPath: string) => invoke<Release[]>("get_cached_releases", { repoPath }),
+  githubGetReleaseCommit: (repoPath: string, login: string, reference: string) =>
+    invoke<ReleaseCommit>("github_get_release_commit", { repoPath, login, reference }),
+  githubDownloadReleaseAsset: (repoPath: string, login: string, assetId: string, dest: string) =>
+    invoke<void>("github_download_release_asset", { repoPath, login, assetId, dest }),
+  checkoutTag: (repoPath: string, name: string) => invoke<void>("checkout_tag", { repoPath, name }),
   githubGetCommitVerification: (repoPath: string, login: string, sha: string) =>
     invoke<CommitVerification>("github_get_commit_verification", { repoPath, login, sha }),
   githubListUserRepos: (login: string) => invoke<GitHubRepo[]>("github_list_user_repos", { login }),

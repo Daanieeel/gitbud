@@ -59,6 +59,29 @@ pub fn create_tag(repo_path: &str, name: &str, message: &str) -> Result<(), Stri
     Ok(())
 }
 
+pub fn tag_exists(repo_path: &str, name: &str) -> Result<bool, String> {
+    let repo = Repository::open(repo_path).map_err(|e| e.message().to_string())?;
+    let found = repo.find_reference(&format!("refs/tags/{name}")).is_ok();
+    Ok(found)
+}
+
+/// Checks out the commit a tag points at, leaving HEAD detached. Unlike checking out by the
+/// bare name, a branch that happens to share the name can't win.
+pub fn checkout_tag(repo_path: &str, name: &str) -> Result<(), String> {
+    let repo = Repository::open(repo_path).map_err(|e| e.message().to_string())?;
+    let commit = repo
+        .find_reference(&format!("refs/tags/{name}"))
+        .and_then(|r| r.peel_to_commit())
+        .map_err(|e| e.message().to_string())?;
+    // Safe: refuses to overwrite local changes.
+    let mut options = git2::build::CheckoutBuilder::new();
+    options.safe();
+    repo.checkout_tree(commit.as_object(), Some(&mut options))
+        .map_err(|e| e.message().to_string())?;
+    repo.set_head_detached(commit.id())
+        .map_err(|e| e.message().to_string())
+}
+
 pub fn delete_tag(repo_path: &str, name: &str) -> Result<(), String> {
     let repo = Repository::open(repo_path).map_err(|e| e.message().to_string())?;
     repo.tag_delete(name).map_err(|e| e.message().to_string())
@@ -131,5 +154,30 @@ mod tests {
         create_tag(&repo_path, "v0.1.0", "").unwrap();
         let tags = list_tags(&repo_path).unwrap();
         assert_eq!(tags[0].message, None);
+    }
+
+    #[test]
+    fn checkout_tag_detaches_at_the_tag_even_with_a_same_named_branch() {
+        let scratch = ScratchRepo::new("checkout");
+        let repo_path = scratch.path_str();
+        std::fs::write(scratch.path.join("a.txt"), "a\n").unwrap();
+        repo::stage_paths(&repo_path, &["a.txt".to_string()]).unwrap();
+        repo::commit(&repo_path, "base", "").unwrap();
+        create_tag(&repo_path, "v1", "annotated").unwrap();
+        std::fs::write(scratch.path.join("a.txt"), "b\n").unwrap();
+        repo::stage_paths(&repo_path, &["a.txt".to_string()]).unwrap();
+        repo::commit(&repo_path, "next", "").unwrap();
+        repo::create_branch(&repo_path, "v1", false).unwrap();
+
+        assert!(tag_exists(&repo_path, "v1").unwrap());
+        assert!(!tag_exists(&repo_path, "v2").unwrap());
+        checkout_tag(&repo_path, "v1").unwrap();
+
+        let git = Repository::open(&repo_path).unwrap();
+        assert!(git.head_detached().unwrap());
+        assert_eq!(
+            std::fs::read_to_string(scratch.path.join("a.txt")).unwrap(),
+            "a\n"
+        );
     }
 }

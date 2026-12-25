@@ -341,6 +341,22 @@ pub fn fetch(app: &AppHandle, repo_path: &str, event_id: &str) -> Result<(), Str
     )
 }
 
+/// Fetches one tag from `origin`, for checking out a release whose tag isn't local yet.
+pub fn fetch_tag(
+    app: &AppHandle,
+    repo_path: &str,
+    tag: &str,
+    event_id: &str,
+) -> Result<(), String> {
+    let refspec = format!("refs/tags/{tag}:refs/tags/{tag}");
+    run_streaming(
+        app,
+        Some(repo_path),
+        &["fetch", "--progress", "origin", &refspec],
+        event_id,
+    )
+}
+
 fn pull_args(strategy: crate::settings::PullStrategy) -> &'static [&'static str] {
     use crate::settings::PullStrategy;
     match strategy {

@@ -11,6 +11,8 @@ import type { RepoEntry } from "@/lib/types";
  * back on whatever repo happens to be first in the sidebar. */
 const LAST_REPO_KEY = "last-selected-repo";
 
+export type RepoTab = "changes" | "history" | "pulls" | "issues" | "releases";
+
 interface RepoState {
   repos: RepoEntry[];
   selectedRepo: string | null;
@@ -32,7 +34,7 @@ interface RepoState {
   commitDescription: string;
   amending: boolean;
 
-  activeTab: "changes" | "history" | "pulls" | "issues";
+  activeTab: RepoTab;
 
   globalListenersReady: boolean;
 
@@ -45,7 +47,7 @@ interface RepoState {
   refreshMissing: (paths?: string[]) => Promise<void>;
   relocateRepo: (oldPath: string, newPath: string) => Promise<void>;
   recloneRepo: (oldPath: string, url: string, dest: string, sshKeyPath?: string) => Promise<void>;
-  setActiveTab: (tab: "changes" | "history" | "pulls" | "issues") => void;
+  setActiveTab: (tab: RepoTab) => void;
 
   selectFile: (path: string | null) => void;
   setCommitSummary: (value: string) => void;
@@ -192,20 +194,25 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     const before = get().missing;
     // A clone in progress already looks like a repository; it stays missing until it is done.
     const { recloning } = get();
-    const missing =
-      recloning && before.includes(recloning) && !found.includes(recloning)
-        ? [...found, recloning]
-        : found;
+    // `paths` can be a subset, so repos that weren't checked keep what is known about them.
+    const missing = before.filter((p) => !paths.includes(p) || p === recloning);
+    for (const path of found) {
+      if (!missing.includes(path)) missing.push(path);
+    }
     const lost = missing.filter((p) => !before.includes(p));
     const back = before.filter((p) => !missing.includes(p) && paths.includes(p));
     if (lost.length === 0 && back.length === 0) return;
     const { selectedRepo } = get();
-    set({
-      missing,
-      ...(selectedRepo && lost.includes(selectedRepo)
-        ? { selectedFilePath: null, selectedCommitOid: null, selectedCommitFilePath: null }
-        : {}),
-    });
+    if (selectedRepo && lost.includes(selectedRepo)) {
+      set({
+        missing,
+        selectedFilePath: null,
+        selectedCommitOid: null,
+        selectedCommitFilePath: null,
+      });
+    } else {
+      set({ missing });
+    }
     for (const path of lost) {
       void api.stopWatch(path).catch(() => {});
       void queryClient.cancelQueries({ queryKey: queryKeys.repo(path) });
@@ -221,11 +228,12 @@ export const useRepoStore = create<RepoState>((set, get) => ({
 
   relocateRepo: async (oldPath, newPath) => {
     const { repos, path } = await api.relocateRepo(oldPath, newPath);
-    const wasSelected = get().selectedRepo === oldPath;
+    const { selectedRepo } = get();
+    const wasSelected = selectedRepo === oldPath;
     set({
       repos,
       missing: get().missing.filter((p) => p !== oldPath && p !== path),
-      ...(wasSelected ? { selectedRepo: null } : {}),
+      selectedRepo: wasSelected ? null : selectedRepo,
     });
     queryClient.removeQueries({ queryKey: queryKeys.repo(oldPath) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.workspaces });

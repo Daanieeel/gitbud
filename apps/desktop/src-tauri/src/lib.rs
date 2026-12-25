@@ -526,6 +526,18 @@ async fn delete_tag(repo_path: String, name: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn checkout_tag(app: AppHandle, repo_path: String, name: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !tags::tag_exists(&repo_path, &name)? {
+            git_shell::fetch_tag(&app, &repo_path, &name, &repo_path)?;
+        }
+        tags::checkout_tag(&repo_path, &name)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn push_tag(app: AppHandle, repo_path: String, name: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         git_shell::push_ref(&app, &repo_path, &name, &repo_path)
@@ -2375,6 +2387,99 @@ async fn github_list_closing_issues(
     github::api::list_closing_issues(&host, &token, &owner, &repo, number).await
 }
 
+// --- github: CI check details and releases ---
+
+#[tauri::command]
+async fn github_get_check_detail(
+    repo_path: String,
+    login: String,
+    check_url: String,
+) -> Result<github::actions::CheckDetail, String> {
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    github::actions::get_check_detail(&host, &token, &owner, &repo, &check_url).await
+}
+
+#[tauri::command]
+async fn github_get_job_log(
+    repo_path: String,
+    login: String,
+    job_id: String,
+) -> Result<github::actions::JobLog, String> {
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    github::actions::get_job_log(&host, &token, &owner, &repo, &job_id).await
+}
+
+#[tauri::command]
+async fn github_rerun_failed_jobs(
+    repo_path: String,
+    login: String,
+    run_id: String,
+) -> Result<(), String> {
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    github::actions::rerun_failed_jobs(&host, &token, &owner, &repo, &run_id).await
+}
+
+#[tauri::command]
+async fn github_list_releases(
+    repo_path: String,
+    login: String,
+    page: u32,
+) -> Result<github::releases::ReleasePage, String> {
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let releases = github::releases::list_releases(&host, &token, &owner, &repo, page).await?;
+    if page == 1 {
+        if let Ok(key) = cache_key(&repo_path) {
+            let list = releases.releases.clone();
+            cache_write(move || pr_cache::upsert_releases(&key, &list)).await;
+        }
+    }
+    Ok(releases)
+}
+
+#[tauri::command]
+async fn get_cached_releases(repo_path: String) -> Vec<github::releases::Release> {
+    let Ok(key) = cache_key(&repo_path) else {
+        return Vec::new();
+    };
+    tauri::async_runtime::spawn_blocking(move || pr_cache::get_cached_releases(&key))
+        .await
+        .unwrap_or(Ok(Vec::new()))
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn github_get_release_commit(
+    repo_path: String,
+    login: String,
+    reference: String,
+) -> Result<github::releases::ReleaseCommit, String> {
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    github::releases::get_release_commit(&host, &token, &owner, &repo, &reference).await
+}
+
+#[tauri::command]
+async fn github_download_release_asset(
+    repo_path: String,
+    login: String,
+    asset_id: String,
+    dest: String,
+) -> Result<(), String> {
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    // Writes to disk while it streams, so the whole download lives on the blocking pool.
+    tauri::async_runtime::spawn_blocking(move || {
+        tauri::async_runtime::block_on(github::releases::download_asset(
+            &host,
+            &token,
+            &owner,
+            &repo,
+            &asset_id,
+            std::path::Path::new(&dest),
+        ))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 // --- github: issues (Issues tab) ---
 
 #[tauri::command]
@@ -3128,6 +3233,14 @@ pub fn run() {
             github_create_review_comment,
             github_reply_to_review_comment,
             github_list_check_runs,
+            github_get_check_detail,
+            github_get_job_log,
+            github_rerun_failed_jobs,
+            github_list_releases,
+            get_cached_releases,
+            github_get_release_commit,
+            github_download_release_asset,
+            checkout_tag,
             get_cached_check_runs,
             cache_avatar,
             get_cached_avatar,
