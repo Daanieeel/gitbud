@@ -349,7 +349,8 @@ fn children_starting_with(dir: &Path, prefix: &str) -> Vec<PathBuf> {
         .filter(|entry| entry.file_name().to_string_lossy().starts_with(prefix))
         .map(|entry| entry.path())
         .collect();
-    found.sort_by(|a, b| b.cmp(a));
+    found.sort();
+    found.reverse();
     found
 }
 

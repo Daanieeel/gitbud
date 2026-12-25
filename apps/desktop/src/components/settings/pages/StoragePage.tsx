@@ -37,6 +37,11 @@ const CLEAR: Record<CacheKind, () => Promise<unknown>> = {
   avatar: () => api.clearAvatarCache(),
 };
 
+async function loadSizes(): Promise<Record<CacheKind, number>> {
+  const { repoBytes, avatarBytes } = await api.getCacheSizes();
+  return { repo: repoBytes, avatar: avatarBytes };
+}
+
 export function StoragePage() {
   const { settings, update } = useSettingsStore();
   const [pendingCacheLevel, setPendingCacheLevel] = useState<CacheLevel | null>(null);
@@ -45,13 +50,8 @@ export function StoragePage() {
   const [clearing, setClearing] = useState<CacheKind | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const loadSizes = async () => {
-    const { repoBytes, avatarBytes } = await api.getCacheSizes();
-    setSizes({ repo: repoBytes, avatar: avatarBytes });
-  };
-
   useEffect(() => {
-    void loadSizes();
+    void loadSizes().then(setSizes);
   }, []);
 
   const clear = async (kind: CacheKind) => {
@@ -59,7 +59,7 @@ export function StoragePage() {
     setError(null);
     try {
       await CLEAR[kind]();
-      await loadSizes();
+      setSizes(await loadSizes());
     } catch (e) {
       setError(String(e));
     } finally {
