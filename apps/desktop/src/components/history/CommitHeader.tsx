@@ -28,7 +28,7 @@ export function CommitHeader({ repoPath, oid }: CommitHeaderProps) {
         {matchingTags.map((t) => (
           <span
             key={t.name}
-            className="shrink-0 rounded bg-secondary px-1 py-0.5 font-mono text-[10px] text-secondary-foreground"
+            className="shrink-0 rounded bg-foreground/8 px-1 py-0.5 font-mono text-[10px] text-foreground"
           >
             {t.name}
           </span>

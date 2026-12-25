@@ -188,7 +188,7 @@ export function CommandPalette({ open, onOpenChange, mode }: CommandPaletteProps
           onKeyDown={(e) => {
             if (e.key === "Enter" && entries[0]) activate(entries[0]);
           }}
-          className="h-11 rounded-none border-0 border-b border-border focus-visible:ring-0"
+          className="h-11 rounded-none border-0 border-b border-border bg-transparent shadow-none hover:bg-transparent focus-visible:border-border focus-visible:ring-0"
         />
         <div className="max-h-80 overflow-auto p-1">
           {entries.length === 0 && (

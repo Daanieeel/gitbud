@@ -4,6 +4,7 @@ import { siteUrl } from "@/lib/site";
 import { Nav } from "@/components/nav";
 import { NetlifyBadge } from "@/components/netlify-badge";
 import { ThemeProvider } from "@/components/theme-provider";
+import "@gitbud/ui/fonts";
 import "./globals.css";
 
 const { meta } = getMessages();

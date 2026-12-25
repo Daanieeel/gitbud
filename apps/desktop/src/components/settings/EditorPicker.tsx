@@ -82,7 +82,7 @@ export function EditorPicker({ onSelect, children }: EditorPickerProps) {
             )}
             {groups.map((group) => (
               <div key={group.manufacturer} className="mb-1 last:mb-0">
-                <div className="px-2 py-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                <div className="px-2 py-1 text-[10px] font-medium text-muted-foreground">
                   {group.manufacturer}
                 </div>
                 {group.editors.map((editor) => (

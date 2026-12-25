@@ -179,7 +179,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     return (
       <div
         className={cn(
-          "flex flex-col overflow-hidden rounded-md border border-input bg-accent transition-colors focus-within:ring-2 focus-within:ring-ring",
+          "flex flex-col overflow-hidden rounded-md border border-input bg-raised shadow-control transition-colors focus-within:ring-2 focus-within:ring-ring",
           className,
         )}
       >

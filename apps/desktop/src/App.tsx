@@ -146,7 +146,7 @@ function App() {
   }, [fetch, pull, push]);
 
   return (
-    <TooltipProvider delayDuration={300}>
+    <TooltipProvider>
       <AvatarCacheProvider
         value={{
           cacheAvatar: (src) => void api.cacheAvatar(src),
@@ -163,13 +163,13 @@ function App() {
           <div className="flex h-screen w-screen gap-3 bg-background p-3 text-foreground">
             <RepoSidebar />
             <div className="flex min-w-0 flex-1 flex-col gap-3">
-              <div className="flex shrink-0 flex-col overflow-hidden rounded-xl bg-card shadow-md">
+              <div className="flex shrink-0 flex-col overflow-hidden rounded-xl border bg-card shadow-card">
                 <Toolbar />
                 {selectedRepo && branch && (
                   <UpstreamBanner repoPath={selectedRepo} branch={branch} />
                 )}
               </div>
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-card shadow-md">
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card shadow-card">
                 {selectedRepo ? (
                   <>
                     <TabBar />
@@ -189,7 +189,7 @@ function App() {
                 )}
               </div>
             </div>
-            <Toaster theme={theme} position="bottom-right" richColors closeButton />
+            <Toaster theme={theme} position="bottom-right" closeButton />
             <CommandPalette
               open={palette.open}
               mode={palette.mode}

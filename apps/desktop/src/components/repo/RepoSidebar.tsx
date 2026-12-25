@@ -644,7 +644,7 @@ export function RepoSidebar() {
       <aside
         style={{ width: collapsed ? 48 : width }}
         className={cn(
-          "flex h-full shrink-0 flex-col overflow-hidden rounded-xl bg-card shadow-md transition-[width] duration-150 ease-in-out",
+          "flex h-full shrink-0 flex-col overflow-hidden rounded-xl transition-[width] duration-150 ease-in-out",
           dragOver && "ring-2 ring-inset ring-primary",
         )}
       >

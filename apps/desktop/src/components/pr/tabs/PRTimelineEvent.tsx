@@ -183,7 +183,7 @@ export function PRTimelineEvent({
           <button
             type="button"
             onClick={() => onSelectCommit(commit.sha)}
-            className="shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-secondary-foreground hover:text-foreground"
+            className="shrink-0 rounded bg-foreground/8 px-1.5 py-0.5 font-mono text-foreground hover:text-foreground"
           >
             {commit.sha.slice(0, 7)}
           </button>

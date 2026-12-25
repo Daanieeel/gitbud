@@ -13,9 +13,19 @@ function Toaster({ theme = "system", ...props }: ToasterProps) {
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
+          "--border-radius": "var(--radius-xl)",
         } as React.CSSProperties
       }
-      toastOptions={{ classNames: { title: "whitespace-pre-line" } }}
+      toastOptions={{
+        classNames: {
+          title: "whitespace-pre-line",
+          // Only the icon carries the kind's color; the toast itself stays a neutral popover.
+          success: "[&_[data-icon]]:text-positive",
+          error: "[&_[data-icon]]:text-destructive",
+          warning: "[&_[data-icon]]:text-warning",
+          info: "[&_[data-icon]]:text-muted-foreground",
+        },
+      }}
       {...props}
     />
   );

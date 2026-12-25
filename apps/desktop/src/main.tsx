@@ -5,6 +5,7 @@ import App from "./App";
 import { ErrorBoundary } from "@/components/layout/ErrorBoundary";
 import { queryClient } from "./lib/queryClient";
 
+import "@gitbud/ui/fonts";
 import "@gitbud/ui/styles.css";
 
 const rootElement = document.getElementById("root");

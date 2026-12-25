@@ -19,9 +19,8 @@ export interface SliderMark {
 const THUMB_SIZE_PX = 16;
 
 interface SliderProps extends React.ComponentProps<typeof SliderPrimitive.Root> {
-  /** Labeled step positions rendered below the track, each with a hover tooltip, e.g. the
-   * "Poor / Fair / Good / Excellent" ticks under a discrete-step slider. Clicking one jumps the
-   * slider straight to that value. */
+  /** Labeled step positions rendered below the track, each with a hover tooltip. Clicking one
+   * jumps the slider straight to that value. */
   marks?: SliderMark[];
 }
 
@@ -44,7 +43,7 @@ function Slider({ className, marks, min = 0, max = 100, onValueChange, ...props 
         <SliderPrimitive.Track className="relative h-1.5 w-full grow overflow-hidden rounded-full bg-muted">
           <SliderPrimitive.Range className="absolute h-full bg-primary" />
         </SliderPrimitive.Track>
-        <SliderPrimitive.Thumb className="block size-4 shrink-0 cursor-pointer rounded-full border-2 border-primary bg-background shadow-sm outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50" />
+        <SliderPrimitive.Thumb className="block size-4 shrink-0 cursor-pointer rounded-full border-2 border-primary bg-background shadow-sm outline-none transition-shadow focus-ring disabled:cursor-not-allowed disabled:opacity-50" />
       </SliderPrimitive.Root>
       {marks && marks.length > 0 && (
         <div className="relative mt-1.5 h-4 w-full text-xs text-muted-foreground">
@@ -54,8 +53,11 @@ function Slider({ className, marks, min = 0, max = 100, onValueChange, ...props 
                 <button
                   type="button"
                   onClick={() => onValueChange?.([mark.value])}
-                  className="absolute -translate-x-1/2 cursor-pointer hover:text-foreground first:translate-x-0 last:-translate-x-full"
-                  style={{ left: thumbPosition(mark.value) }}
+                  className="absolute left-(--mark-left) -translate-x-1/2 cursor-pointer hover:text-foreground first:translate-x-0 last:-translate-x-full"
+                  style={
+                    // SAFETY: sets a CSS custom property, which `React.CSSProperties` doesn't model.
+                    { "--mark-left": thumbPosition(mark.value) } as React.CSSProperties
+                  }
                 >
                   {mark.label}
                 </button>

@@ -79,7 +79,7 @@ export function SingleSelectField({
           <button
             type="button"
             className={cn(
-              "flex h-7 w-full min-w-0 max-w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-input bg-accent px-2 text-left text-sm whitespace-nowrap hover:bg-accent/80 hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-2 outline-none",
+              "flex h-7 w-full min-w-0 max-w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-input bg-raised shadow-control px-2 text-left text-sm whitespace-nowrap hover:bg-accent/80 hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-2 outline-none",
               triggerClassName,
             )}
           >

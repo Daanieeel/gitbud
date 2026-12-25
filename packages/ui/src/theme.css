@@ -1,0 +1,128 @@
+/* GitBud's design tokens, the one place they are written. Ported from Nookly, so both apps
+   share one look. Dark values sit under `@variant dark` (the `.dark` class, see `styles.css`). */
+
+/* Depth comes from edges and light, not from fills that fight each other: the page is a
+   near white, raised things (controls, cards, popovers) are white on it, and the hairline
+   `--border` is a translucent ink, so it reads on any surface in either theme. */
+:root {
+  --background: #fafafa;
+  --foreground: #0a0a0a;
+  --card: #ffffff;
+  --card-foreground: #0a0a0a;
+  /* Floating layers (popovers, menus, dialogs) are white too, lifted by their shadow. */
+  --popover: #ffffff;
+  --popover-foreground: #0a0a0a;
+  --primary: #0070f3;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f4f4;
+  --secondary-foreground: #0a0a0a;
+  --muted: #f4f4f4;
+  --muted-foreground: #666666;
+  /* Hover and selected rows, and the track things sit in. */
+  --accent: #f1f1f1;
+  --accent-foreground: #0a0a0a;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --warning: #c2410c;
+  --warning-foreground: #ffffff;
+  /* Hairlines are ink at a low alpha rather than a gray, so they adapt to what is behind. */
+  --border: rgba(0, 0, 0, 0.09);
+  --input: rgba(0, 0, 0, 0.14);
+  --ring: #0070f3;
+  /* What a control or a card is filled with: lighter than the page in both themes. */
+  --raised: #ffffff;
+
+  /* What the solid buttons (positive, caution, warning, destructive) are filled with: deeper
+     than the text colours of the same names, so a white label reads on them. */
+  --solid-positive: #0a9f4a;
+  --solid-caution: #d68a00;
+  --solid-warning: #e5560a;
+  --solid-destructive: #dc2626;
+
+  --accent-blue: #0070f3;
+  --accent-green: #00873d;
+  --accent-pink: #d6336c;
+  --accent-purple: #9147d6;
+  --accent-yellow: #ab7a00;
+}
+
+:root {
+  @variant dark {
+    /* Each layer is a step lighter than the one under it: page, card, control, popover. */
+    --background: #0e0e0e;
+    --foreground: #eeeeee;
+    --card: #1b1b1b;
+    --card-foreground: #eeeeee;
+    --popover: #232323;
+    --popover-foreground: #eeeeee;
+    --primary: #0070f3;
+    --primary-foreground: #ffffff;
+    --secondary: #1b1b1b;
+    --secondary-foreground: #eeeeee;
+    --muted: #161616;
+    --muted-foreground: #a0a0a0;
+    --accent: #2c2c2c;
+    --accent-foreground: #eeeeee;
+    --destructive: #ff4040;
+    --destructive-foreground: #ffffff;
+    --warning: #fb923c;
+    --warning-foreground: #0a0a0a;
+    --border: rgba(255, 255, 255, 0.09);
+    --input: rgba(255, 255, 255, 0.15);
+    --ring: #0070f3;
+    --raised: #282828;
+
+    --solid-positive: #16b85b;
+    --solid-caution: #eb9d00;
+    --solid-warning: #f56a14;
+    --solid-destructive: #dc2626;
+
+    --accent-blue: #47a8ff;
+    --accent-green: #00cb50;
+    --accent-pink: #ff4d8d;
+    --accent-purple: #c473fc;
+    --accent-yellow: #ffcc47;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-raised: var(--raised);
+  --color-solid-positive: var(--solid-positive);
+  --color-solid-caution: var(--solid-caution);
+  --color-solid-warning: var(--solid-warning);
+  --color-solid-destructive: var(--solid-destructive);
+  --color-accent-blue: var(--accent-blue);
+  --color-accent-green: var(--accent-green);
+  --color-accent-pink: var(--accent-pink);
+  --color-accent-purple: var(--accent-purple);
+  --color-accent-yellow: var(--accent-yellow);
+  --color-positive: var(--accent-green);
+  --color-caution: var(--accent-yellow);
+  --text-ui: 0.8125rem;
+  --text-ui--line-height: 1.25rem;
+  --radius-sm: 7px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+}

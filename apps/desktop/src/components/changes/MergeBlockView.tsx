@@ -12,7 +12,7 @@ import type { ConflictSides } from "@/lib/types";
 function Column({ label, lines, tone }: { label: string; lines: string[]; tone: string }) {
   return (
     <div className="min-w-0">
-      <div className={cn("mb-1 text-[10px] font-medium uppercase", tone)}>{label}</div>
+      <div className={cn("mb-1 text-[10px] font-medium", tone)}>{label}</div>
       <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-sm bg-muted/40 p-1.5 font-mono text-xs">
         {lines.length > 0 ? lines.join("\n") : "(empty)"}
       </pre>

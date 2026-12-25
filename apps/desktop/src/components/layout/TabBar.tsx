@@ -19,14 +19,15 @@ export function TabBar() {
   const hasChanges = (status?.files.length ?? 0) > 0;
 
   return (
-    <div className="flex shrink-0 items-center gap-1 border-b border-border px-2 pt-2 pb-1.5">
+    <div className="flex shrink-0 items-center gap-1 border-b border-border px-2 pt-1">
       {TABS.map((tab) => (
         <button
           key={tab.key}
           onClick={() => setActiveTab(tab.key)}
           className={cn(
-            "flex items-center gap-1.5 rounded-md px-3 py-1 text-sm hover:bg-accent",
-            activeTab === tab.key && "bg-accent font-medium",
+            // The underline sits on the bar's hairline (`-mb-px`) rather than above it.
+            "-mb-px flex h-9 items-center gap-1.5 rounded-t-sm border-b-2 border-transparent px-2.5 text-ui font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-ring",
+            activeTab === tab.key && "border-primary text-foreground",
           )}
         >
           <tab.icon className="size-3.5" />

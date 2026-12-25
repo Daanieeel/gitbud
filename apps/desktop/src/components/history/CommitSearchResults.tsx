@@ -74,7 +74,7 @@ export function CommitSearchResults({
                 )}
                 onClick={() => onSelect(commit.oid)}
               >
-                <div className="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-[10px] font-medium">
+                <div className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground/8 text-[10px] font-medium">
                   {initial}
                 </div>
                 <div className="min-w-0 flex-1">

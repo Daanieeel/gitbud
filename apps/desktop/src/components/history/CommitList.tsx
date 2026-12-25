@@ -99,7 +99,7 @@ export function CommitAuthorAvatar({
     return <Avatar src={avatarUrl} alt={initial} className="size-6" />;
   }
   return (
-    <div className="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-[10px] font-medium">
+    <div className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground/8 text-[10px] font-medium">
       {initial}
     </div>
   );
@@ -222,7 +222,7 @@ export function CommitList({
                       {(tagsByOid.get(commit.oid) ?? []).map((tag) => (
                         <span
                           key={tag}
-                          className="shrink-0 rounded bg-secondary px-1 py-0.5 font-mono text-[10px] text-secondary-foreground"
+                          className="shrink-0 rounded bg-foreground/8 px-1 py-0.5 font-mono text-[10px] text-foreground"
                         >
                           {tag}
                         </span>
@@ -230,7 +230,7 @@ export function CommitList({
                       {commit.unpushed && (
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <span className="flex shrink-0 items-center justify-center rounded border border-muted-foreground bg-muted-foreground/20 p-0.5 text-white">
+                            <span className="flex shrink-0 items-center justify-center rounded border border-muted-foreground bg-muted-foreground/20 p-0.5 text-foreground">
                               <CloudOffIcon className="size-2.5" />
                             </span>
                           </TooltipTrigger>

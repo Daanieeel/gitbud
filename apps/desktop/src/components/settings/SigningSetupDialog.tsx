@@ -509,7 +509,7 @@ export function SigningSetupDialog({
                 <select
                   value={selectedGpgKey}
                   onChange={(e) => setSelectedGpgKey(e.target.value)}
-                  className="h-8 rounded-md border border-input bg-transparent px-2 text-sm"
+                  className="h-8 rounded-md border border-input bg-raised shadow-control px-2 text-sm"
                 >
                   <option value="">Choose a key…</option>
                   {gpgKeys.map(([id, uid]) => (

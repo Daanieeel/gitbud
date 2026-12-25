@@ -50,7 +50,7 @@ export function BubbleFormatMenu({ editor }: BubbleFormatMenuProps) {
   return (
     <BubbleMenu
       editor={editor}
-      className="flex items-center gap-0.5 rounded-md border border-border bg-popover p-1 shadow-md"
+      className="flex items-center gap-0.5 rounded-md border border-border bg-popover p-1 shadow-popover"
     >
       <ToolbarButton active={state.bold} onClick={() => editor.chain().focus().toggleBold().run()}>
         <BoldIcon className="size-3.5" />
