@@ -282,7 +282,7 @@ export function ConflictEditor({ repoPath, path, onResolved }: ConflictEditorPro
         />
       </div>
       <Dialog open={confirming} onOpenChange={setConfirming}>
-        <DialogContent>
+        <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>{unresolved ? "Conflicts are unresolved" : "Replace edits?"}</DialogTitle>
             <DialogDescription>

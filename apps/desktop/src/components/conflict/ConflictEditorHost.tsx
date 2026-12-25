@@ -166,7 +166,7 @@ export function ConflictEditorHost() {
         </DialogContent>
       </Dialog>
       <Dialog open={askClose} onOpenChange={setAskClose}>
-        <DialogContent>
+        <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>Close with unsaved work?</DialogTitle>
             <DialogDescription>
