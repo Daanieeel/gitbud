@@ -173,6 +173,17 @@ fn run_streaming(
     args: &[&str],
     event_id: &str,
 ) -> Result<(), String> {
+    run_streaming_with_key(app, cwd, args, event_id, None)
+}
+
+/// `run_streaming`, authenticating SSH with one specific key when given.
+fn run_streaming_with_key(
+    app: &AppHandle,
+    cwd: Option<&str>,
+    args: &[&str],
+    event_id: &str,
+    ssh_key_path: Option<&str>,
+) -> Result<(), String> {
     let mut command = Command::new(crate::settings::git_binary());
     command
         .args(args)
@@ -188,6 +199,13 @@ fn run_streaming(
         command.env(
             "GIT_SSH_COMMAND",
             "ssh -o BatchMode=yes -o ConnectTimeout=15",
+        );
+    }
+    if let Some(key_path) = ssh_key_path {
+        let escaped = key_path.replace('\'', "'\\''");
+        command.env(
+            "GIT_SSH_COMMAND",
+            format!("ssh -i '{escaped}' -o IdentitiesOnly=yes -o BatchMode=yes"),
         );
     }
 
@@ -508,8 +526,20 @@ pub fn update_all_submodules(
     )
 }
 
-pub fn clone(app: &AppHandle, url: &str, dest: &str, event_id: &str) -> Result<(), String> {
-    run_streaming(app, None, &["clone", "--progress", url, dest], event_id)
+pub fn clone(
+    app: &AppHandle,
+    url: &str,
+    dest: &str,
+    ssh_key_path: Option<&str>,
+    event_id: &str,
+) -> Result<(), String> {
+    run_streaming_with_key(
+        app,
+        None,
+        &["clone", "--progress", url, dest],
+        event_id,
+        ssh_key_path,
+    )
 }
 
 /// Fetches a PR's head ref and checks it out as a local tracking branch `pr-{number}`,

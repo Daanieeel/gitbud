@@ -3,7 +3,7 @@ import { GitBranchIcon, GitCommitIcon, FolderGitIcon, FileIcon } from "lucide-re
 import { Dialog, DialogContent } from "@gitbud/ui/dialog";
 import { Input } from "@gitbud/ui/input";
 import { api } from "@/lib/tauri";
-import { useRepoStore } from "@/store/useRepoStore";
+import { selectActiveRepo, useRepoStore } from "@/store/useRepoStore";
 import { useBranches, useCheckoutBranch } from "@/hooks/queries/useBranches";
 import { useStatus } from "@/hooks/queries/useRepoStatus";
 import { fuzzyScore } from "@/lib/fuzzy";
@@ -24,7 +24,7 @@ type Entry =
 
 export function CommandPalette({ open, onOpenChange, mode }: CommandPaletteProps) {
   const repos = useRepoStore((s) => s.repos);
-  const selectedRepo = useRepoStore((s) => s.selectedRepo);
+  const selectedRepo = useRepoStore(selectActiveRepo);
   const { data: branchData } = useBranches(selectedRepo);
   const branches = branchData?.branches ?? [];
   const { data: status } = useStatus(selectedRepo);

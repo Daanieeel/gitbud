@@ -615,9 +615,37 @@ async fn add_repo(path: String) -> Result<Vec<config::RepoEntry>, String> {
 
 #[tauri::command]
 async fn remove_repo(path: String) -> Result<Vec<config::RepoEntry>, String> {
-    tauri::async_runtime::spawn_blocking(move || config::remove_repo(&path))
+    tauri::async_runtime::spawn_blocking(move || {
+        let repos = config::remove_repo(&path)?;
+        workspaces::replace_repo_path(&path, None)?;
+        Ok(repos)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn find_missing_repos(paths: Vec<String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || config::find_missing(&paths))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+#[derive(serde::Serialize)]
+struct Relocated {
+    repos: Vec<config::RepoEntry>,
+    path: String,
+}
+
+#[tauri::command]
+async fn relocate_repo(old_path: String, new_path: String) -> Result<Relocated, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (repos, path) = config::relocate_repo(&old_path, &new_path)?;
+        workspaces::replace_repo_path(&old_path, Some(&path))?;
+        Ok(Relocated { repos, path })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Moves a repo's local folder to the OS trash (Recycle Bin / Trash / freedesktop trash,
@@ -1163,10 +1191,17 @@ async fn git_publish(app: AppHandle, repo_path: String, url: String) -> Result<(
 }
 
 #[tauri::command]
-async fn git_clone(app: AppHandle, url: String, dest: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || git_shell::clone(&app, &url, &dest, &dest))
-        .await
-        .map_err(|e| e.to_string())?
+async fn git_clone(
+    app: AppHandle,
+    url: String,
+    dest: String,
+    ssh_key_path: Option<String>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        git_shell::clone(&app, &url, &dest, ssh_key_path.as_deref(), &dest)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 // Dispatched the same way (spawn_blocking) as the git ops it cancels: if fetch/pull/push are
@@ -2924,6 +2959,8 @@ pub fn run() {
             update_all_submodules,
             load_repos,
             sync_repo,
+            find_missing_repos,
+            relocate_repo,
             add_repo,
             remove_repo,
             move_repo_to_trash,

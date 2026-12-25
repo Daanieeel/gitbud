@@ -115,6 +115,7 @@ export interface RepoEntry {
   last_fetched: number | null;
   sections: string[];
   identity_id: string | null;
+  origin_url: string | null;
 }
 
 export interface ConflictSide {

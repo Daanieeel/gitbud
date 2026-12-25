@@ -14,6 +14,10 @@ const LAST_REPO_KEY = "last-selected-repo";
 interface RepoState {
   repos: RepoEntry[];
   selectedRepo: string | null;
+  /** Paths in `repos` that currently hold no repository. Nothing should query these. */
+  missing: string[];
+  /** The missing repo being cloned again, if any. */
+  recloning: string | null;
 
   // UI-only selection state. The data these select INTO (status, diffs, commit files, ...) all
   // lives in TanStack Query, keyed off (selectedRepo, ...this selection) — see
@@ -37,6 +41,10 @@ interface RepoState {
   /** Re-derives one repo's entry (sidebar group) after its remotes may have changed. */
   syncRepo: (path: string) => Promise<void>;
   selectRepo: (path: string) => Promise<void>;
+  /** Re-checks which repos are gone or back. */
+  refreshMissing: (paths?: string[]) => Promise<void>;
+  relocateRepo: (oldPath: string, newPath: string) => Promise<void>;
+  recloneRepo: (oldPath: string, url: string, dest: string, sshKeyPath?: string) => Promise<void>;
   setActiveTab: (tab: "changes" | "history" | "pulls" | "issues") => void;
 
   selectFile: (path: string | null) => void;
@@ -98,9 +106,17 @@ function prefetchRepo(repoPath: string) {
   ]);
 }
 
+/** The selected repo, unless it is missing: the one anything that reads the repository wants. */
+export function selectActiveRepo(state: Pick<RepoState, "selectedRepo" | "missing">) {
+  const { selectedRepo, missing } = state;
+  return selectedRepo && missing.includes(selectedRepo) ? null : selectedRepo;
+}
+
 export const useRepoStore = create<RepoState>((set, get) => ({
   repos: [],
   selectedRepo: null,
+  missing: [],
+  recloning: null,
 
   selectedFilePath: null,
   selectedCommitOid: null,
@@ -118,14 +134,24 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     if (get().globalListenersReady) return;
     set({ globalListenersReady: true });
     await listen<string>("repo-changed", (event) => {
-      if (event.payload !== get().selectedRepo) return;
-      invalidateRepo(event.payload);
-      void get().syncRepo(event.payload);
+      const path = event.payload;
+      if (path !== get().selectedRepo) return;
+      // Deleting the folder raises events too: check before refetching anything from it.
+      void api
+        .findMissingRepos([path])
+        .catch(() => [])
+        .then(async (gone) => {
+          if (gone.length > 0 || get().missing.includes(path)) return get().refreshMissing();
+          invalidateRepo(path);
+          await get().syncRepo(path);
+        });
     });
   },
 
   loadRepos: async () => {
     const repos = await api.loadRepos();
+    // Before the list is shown, so no row ever queries a repo that is gone.
+    await get().refreshMissing(repos.map((r) => r.path));
     set({ repos });
     if (!get().selectedRepo && repos.length > 0) {
       const lastPath = window.localStorage.getItem(LAST_REPO_KEY);
@@ -144,6 +170,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     if (prev === path) return;
     if (prev) await api.stopWatch(prev).catch(() => {});
     window.localStorage.setItem(LAST_REPO_KEY, path);
+    await get().refreshMissing();
 
     set({
       selectedRepo: path,
@@ -152,10 +179,85 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       selectedCommitFilePath: null,
     });
 
+    if (get().missing.includes(path)) return;
     await api.startWatch(path).catch(() => {});
     // Picks up remote changes made while this repo wasn't being watched.
     void get().syncRepo(path);
     await prefetchRepo(path);
+  },
+
+  refreshMissing: async (paths = get().repos.map((r) => r.path)) => {
+    const found = await api.findMissingRepos(paths).catch(() => null);
+    if (!found) return;
+    const before = get().missing;
+    // A clone in progress already looks like a repository; it stays missing until it is done.
+    const { recloning } = get();
+    const missing =
+      recloning && before.includes(recloning) && !found.includes(recloning)
+        ? [...found, recloning]
+        : found;
+    const lost = missing.filter((p) => !before.includes(p));
+    const back = before.filter((p) => !missing.includes(p) && paths.includes(p));
+    if (lost.length === 0 && back.length === 0) return;
+    const { selectedRepo } = get();
+    set({
+      missing,
+      ...(selectedRepo && lost.includes(selectedRepo)
+        ? { selectedFilePath: null, selectedCommitOid: null, selectedCommitFilePath: null }
+        : {}),
+    });
+    for (const path of lost) {
+      void api.stopWatch(path).catch(() => {});
+      void queryClient.cancelQueries({ queryKey: queryKeys.repo(path) });
+    }
+    for (const path of back) {
+      invalidateRepo(path);
+      if (path !== selectedRepo) continue;
+      await api.startWatch(path).catch(() => {});
+      void get().syncRepo(path);
+      void prefetchRepo(path).catch(() => {});
+    }
+  },
+
+  relocateRepo: async (oldPath, newPath) => {
+    const { repos, path } = await api.relocateRepo(oldPath, newPath);
+    const wasSelected = get().selectedRepo === oldPath;
+    set({
+      repos,
+      missing: get().missing.filter((p) => p !== oldPath && p !== path),
+      ...(wasSelected ? { selectedRepo: null } : {}),
+    });
+    queryClient.removeQueries({ queryKey: queryKeys.repo(oldPath) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.workspaces });
+    clearAutoStagedPaths(oldPath);
+    if (wasSelected) await get().selectRepo(path);
+  },
+
+  recloneRepo: async (oldPath, url, dest, sshKeyPath) => {
+    set({ recloning: oldPath });
+    try {
+      let cloned = false;
+      let failure = "The clone did not finish";
+      await runGitSync(
+        dest,
+        async () => {
+          await api.gitClone(url, dest, sshKeyPath);
+          cloned = true;
+        },
+        {
+          description: `Cloning ${url}…`,
+          doneMessage: `Cloned ${url}`,
+          onError: (message) => {
+            failure = message;
+            return true;
+          },
+        },
+      );
+      if (!cloned) throw new Error(failure);
+      await get().relocateRepo(oldPath, dest);
+    } finally {
+      set({ recloning: null });
+    }
   },
 
   setActiveTab: (tab) => set({ activeTab: tab }),
@@ -194,7 +296,8 @@ export const useRepoStore = create<RepoState>((set, get) => ({
   },
   removeRepo: async (path) => {
     const repos = await api.removeRepo(path);
-    set({ repos });
+    set({ repos, missing: get().missing.filter((p) => p !== path) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.workspaces });
     // Switch away from the removed repo BEFORE evicting its query cache: removeQueries on a
     // still-actively-observed key transiently clears its data out from under whatever's reading
     // it. Reassigning `selectedRepo` first unsubscribes those observers.

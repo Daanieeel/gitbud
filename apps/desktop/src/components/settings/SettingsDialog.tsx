@@ -69,7 +69,7 @@ import { listTimezones, systemTimezone } from "@/lib/timezone";
 import { countryForTimezone, countryNameForTimezone, flagAssetCode } from "@/lib/timezoneCountries";
 import { SingleSelectField, type SingleSelectOption } from "@/components/pr/SingleSelectField";
 import { useGitHubStore } from "@/store/useGitHubStore";
-import { useRepoStore } from "@/store/useRepoStore";
+import { selectActiveRepo, useRepoStore } from "@/store/useRepoStore";
 import {
   useIdentityStore,
   githubIdentityId,
@@ -409,7 +409,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const [confirmClearAvatarCache, setConfirmClearAvatarCache] = useState(false);
   const clientId = useGitHubStore((s) => s.clientId);
   const setClientId = useGitHubStore((s) => s.setClientId);
-  const repoPath = useRepoStore((s) => s.selectedRepo);
+  const repoPath = useRepoStore(selectActiveRepo);
 
   const [section, setSection] = useState<Section>("General");
   const [host, setHost] = useState("github.com");

@@ -22,6 +22,10 @@ pub struct RepoEntry {
     /// global default identity".
     #[serde(default)]
     pub identity_id: Option<String>,
+    /// The `origin` URL as of the last time the repo could be opened, without credentials. It is
+    /// what makes recloning possible after the folder is gone.
+    #[serde(default)]
+    pub origin_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -189,6 +193,79 @@ fn group_from_remote(repo_path: &str) -> String {
         .unwrap_or_else(|| "Local".to_string())
 }
 
+/// Drops the "user:token@" part of an http(s) URL, so a token in a remote never ends up in
+/// `repos.json`.
+fn strip_credentials(url: &str) -> String {
+    let Some((scheme, rest)) = url
+        .split_once("://")
+        .filter(|(scheme, _)| matches!(*scheme, "http" | "https"))
+    else {
+        return url.to_string();
+    };
+    let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    let host = authority.rsplit('@').next().unwrap_or(authority);
+    format!("{scheme}://{host}{path}")
+}
+
+/// The `origin` URL in a form that still works once the repo's own folder no longer exists.
+fn origin_url(repo_path: &str) -> Option<String> {
+    let repo = Repository::open(repo_path).ok()?;
+    let url = repo.find_remote("origin").ok()?.url()?.to_string();
+    let is_relative_path = !url.contains(':') && std::path::Path::new(&url).is_relative();
+    if is_relative_path {
+        let absolute = std::path::Path::new(repo_path).join(&url);
+        return Some(absolute.to_string_lossy().to_string());
+    }
+    Some(strip_credentials(&url))
+}
+
+/// The paths that no longer hold an openable repository: moved, deleted or on an unmounted drive.
+pub fn find_missing(paths: &[String]) -> Vec<String> {
+    paths
+        .iter()
+        .filter(|path| Repository::open(path).is_err())
+        .cloned()
+        .collect()
+}
+
+/// Points the entry at `old_path` to the repository at `new_path`, keeping its place in the list,
+/// sections and identity. `new_path` must already be canonical.
+fn relocate_entry(repos: &mut [RepoEntry], old_path: &str, new_path: &str) -> Result<(), String> {
+    Repository::open(new_path).map_err(|_| "That folder is not a Git repository".to_string())?;
+    if new_path != old_path && repos.iter().any(|r| r.path == new_path) {
+        return Err("That repository is already in GitBud".to_string());
+    }
+    let entry = repos
+        .iter_mut()
+        .find(|r| r.path == old_path)
+        .ok_or("Repository is not in GitBud")?;
+    entry.path = new_path.to_string();
+    entry.name = folder_name(new_path);
+    entry.group = group_from_remote(new_path);
+    entry.origin_url = origin_url(new_path);
+    Ok(())
+}
+
+/// Returns the updated list and the canonical form of `new_path`.
+pub fn relocate_repo(old_path: &str, new_path: &str) -> Result<(Vec<RepoEntry>, String), String> {
+    let canonical = std::fs::canonicalize(new_path)
+        .map_err(|e| e.to_string())?
+        .to_string_lossy()
+        .to_string();
+    let _guard = write_lock();
+    let mut repos = load_repos()?;
+    relocate_entry(&mut repos, old_path, &canonical)?;
+    save_repos(&repos)?;
+    Ok((repos, canonical))
+}
+
+fn folder_name(path: &str) -> String {
+    std::path::Path::new(path)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.to_string())
+}
+
 /// Re-reads what each entry derives from its repository, so the sidebar follows the `origin`
 /// remote however it was changed (publish, a terminal, another tool). Path, name, order, sections
 /// and identity are left alone, and a repo that can't be opened right now keeps what it had.
@@ -203,8 +280,10 @@ fn refresh_entries(repos: &mut [RepoEntry], only: Option<&str>) -> bool {
             continue;
         }
         let group = group_from_remote(&entry.path);
-        if entry.group != group {
+        let url = origin_url(&entry.path);
+        if entry.group != group || entry.origin_url != url {
             entry.group = group;
+            entry.origin_url = url;
             changed = true;
         }
     }
@@ -236,11 +315,9 @@ pub fn add_repo(path: &str) -> Result<Vec<RepoEntry>, String> {
     }
 
     Repository::open(&canonical).map_err(|e| e.message().to_string())?;
-    let name = std::path::Path::new(&canonical)
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| canonical.clone());
+    let name = folder_name(&canonical);
     let group = group_from_remote(&canonical);
+    let origin_url = origin_url(&canonical);
 
     repos.push(RepoEntry {
         path: canonical,
@@ -249,6 +326,7 @@ pub fn add_repo(path: &str) -> Result<Vec<RepoEntry>, String> {
         last_fetched: None,
         sections: Vec::new(),
         identity_id: None,
+        origin_url,
     });
     save_repos(&repos)?;
     Ok(repos)
@@ -523,6 +601,7 @@ mod tests {
             last_fetched: Some(1),
             sections: vec!["Work".to_string()],
             identity_id: Some("ssh:1".to_string()),
+            origin_url: None,
         }
     }
 
@@ -555,6 +634,64 @@ mod tests {
         let mut repos = vec![entry("/definitely/not/here", "acme")];
         assert!(!refresh_entries(&mut repos, None));
         assert_eq!(repos[0].group, "acme");
+    }
+
+    #[test]
+    fn entries_saved_without_an_origin_url_still_load() {
+        let config: RepoConfig =
+            serde_json::from_str(r#"{"repos":[{"path":"/a","name":"a","group":"g"}]}"#).unwrap();
+        assert_eq!(config.repos[0].origin_url, None);
+    }
+
+    #[test]
+    fn strip_credentials_only_touches_http_urls() {
+        assert_eq!(
+            strip_credentials("https://user:token@github.com/a/b.git"),
+            "https://github.com/a/b.git"
+        );
+        assert_eq!(
+            strip_credentials("git@github.com:a/b.git"),
+            "git@github.com:a/b.git"
+        );
+        assert_eq!(
+            strip_credentials("ssh://git@host:22/a/b.git"),
+            "ssh://git@host:22/a/b.git"
+        );
+    }
+
+    #[test]
+    fn a_moved_repo_is_missing_until_relocated() {
+        let root = std::env::temp_dir().join(format!("gitbud-relocate-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let old = root.join("old");
+        let new = root.join("new");
+        let repo = Repository::init(&old).unwrap();
+        repo.remote("origin", "git@github.com:acme/repo.git")
+            .unwrap();
+        drop(repo);
+        let old_path = old.to_string_lossy().to_string();
+        let new_path = new.to_string_lossy().to_string();
+        let mut repos = vec![entry("/first", "x"), entry(&old_path, "Local")];
+        refresh_entries(&mut repos, None);
+        assert_eq!(
+            repos[1].origin_url.as_deref(),
+            Some("git@github.com:acme/repo.git")
+        );
+
+        fs::rename(&old, &new).unwrap();
+        assert_eq!(
+            find_missing(std::slice::from_ref(&old_path)),
+            vec![old_path.clone()]
+        );
+        assert!(relocate_entry(&mut repos, &old_path, &root.to_string_lossy()).is_err());
+
+        relocate_entry(&mut repos, &old_path, &new_path).unwrap();
+        assert_eq!(repos[1].path, new_path);
+        assert_eq!(repos[1].name, "new");
+        assert_eq!(repos[1].sections, vec!["Work".to_string()]);
+        assert_eq!(repos[1].identity_id.as_deref(), Some("ssh:1"));
+        assert!(find_missing(&[new_path]).is_empty());
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
