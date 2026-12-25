@@ -7,7 +7,8 @@ import {
 import { api } from "@/lib/tauri";
 import { queryKeys } from "@/lib/queryKeys";
 import { useNetworkStore } from "@/store/useNetworkStore";
-import { isBrokenTokenError, useGitHubStore } from "@/store/useGitHubStore";
+import { useGitHubStore } from "@/store/useGitHubStore";
+import { brokenReasonOf, isBrokenTokenError } from "@/lib/githubAuth";
 import type { IssueFilter } from "@/store/useIssueStore";
 import type { Issue } from "@/lib/types";
 
@@ -17,6 +18,7 @@ const ISSUE_PAGE_SIZE = 50;
  * instant paint (no spinner), replaced once the live fetch below resolves. */
 export function useIssueList(repoPath: string | null, login: string | null, filter: IssueFilter) {
   const queryClient = useQueryClient();
+  const signedOut = useGitHubStore((s) => s.brokenLogin !== null && s.brokenLogin === login);
   const query = useInfiniteQuery({
     queryKey: queryKeys.issueList(repoPath ?? "", login ?? "", filter),
     queryFn: async ({ pageParam }) => {
@@ -41,19 +43,20 @@ export function useIssueList(repoPath: string | null, login: string | null, filt
       try {
         const issues = await api.githubListIssues(repoPath, login, filter, pageParam);
         useNetworkStore.getState().noteSuccess();
-        useGitHubStore.getState().setBrokenLogin(null);
         return issues;
       } catch (err) {
         const message = String(err);
         useNetworkStore.getState().noteError(message);
-        if (isBrokenTokenError(message)) useGitHubStore.getState().setBrokenLogin(login);
+        if (isBrokenTokenError(message)) {
+          useGitHubStore.getState().markBroken(login, brokenReasonOf(message));
+        }
         throw err;
       }
     },
     initialPageParam: 1,
     getNextPageParam: (lastPage, allPages) =>
       lastPage.length === ISSUE_PAGE_SIZE ? allPages.length + 1 : undefined,
-    enabled: !!repoPath && !!login,
+    enabled: !!repoPath && !!login && !signedOut,
     retry: 1,
   });
   const issues: Issue[] = query.data?.pages.flat() ?? [];

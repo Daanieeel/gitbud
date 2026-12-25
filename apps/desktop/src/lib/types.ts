@@ -255,7 +255,7 @@ export interface DeviceCodeResponse {
 }
 
 export type PollResult =
-  | { status: "pending" }
+  | { status: "pending"; interval: number | null }
   | { status: "success"; account: GitHubAccount }
   | { status: "denied" }
   | { status: "expired" };

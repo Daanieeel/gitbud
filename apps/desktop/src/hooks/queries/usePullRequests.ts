@@ -9,7 +9,8 @@ import { toast } from "sonner";
 import { api } from "@/lib/tauri";
 import { queryKeys } from "@/lib/queryKeys";
 import { useNetworkStore } from "@/store/useNetworkStore";
-import { isBrokenTokenError, useGitHubStore } from "@/store/useGitHubStore";
+import { useGitHubStore } from "@/store/useGitHubStore";
+import { brokenReasonOf, isBrokenTokenError } from "@/lib/githubAuth";
 import { useRepoStore } from "@/store/useRepoStore";
 import type { PRFilter } from "@/store/usePRStore";
 import type { BranchInfo, PullRequest, PullRequestFile, ReviewComment } from "@/lib/types";
@@ -22,6 +23,7 @@ export function usePullRequestList(
   filter: PRFilter,
 ) {
   const queryClient = useQueryClient();
+  const signedOut = useGitHubStore((s) => s.brokenLogin !== null && s.brokenLogin === login);
   const query = useInfiniteQuery({
     queryKey: queryKeys.prList(repoPath ?? "", login ?? "", filter),
     queryFn: async ({ pageParam }) => {
@@ -54,19 +56,20 @@ export function usePullRequestList(
       try {
         const pulls = await api.githubListPullRequests(repoPath, login, filter, pageParam);
         useNetworkStore.getState().noteSuccess();
-        useGitHubStore.getState().setBrokenLogin(null);
         return pulls;
       } catch (err) {
         const message = String(err);
         useNetworkStore.getState().noteError(message);
-        if (isBrokenTokenError(message)) useGitHubStore.getState().setBrokenLogin(login);
+        if (isBrokenTokenError(message)) {
+          useGitHubStore.getState().markBroken(login, brokenReasonOf(message));
+        }
         throw err;
       }
     },
     initialPageParam: 1,
     getNextPageParam: (lastPage, allPages) =>
       lastPage.length === PR_PAGE_SIZE ? allPages.length + 1 : undefined,
-    enabled: !!repoPath && !!login,
+    enabled: !!repoPath && !!login && !signedOut,
     // Not `false`: right as connectivity comes back (e.g. the `online` event firing before DNS
     // is actually usable again), the first refetch attempt can still fail — one retry with the
     // library's default backoff lets that self-heal instead of leaving a stale error on screen
@@ -319,5 +322,3 @@ export function useReplyToReviewComment(
     onError: (err) => toast.error(String(err)),
   });
 }
-
-export { isBrokenTokenError };

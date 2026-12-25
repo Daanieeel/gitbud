@@ -4,7 +4,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@gitbud/ui/button";
 import { cn } from "@gitbud/ui/utils";
 import { useRepoStore } from "@/store/useRepoStore";
-import { useGitHubStore, isBrokenTokenError } from "@/store/useGitHubStore";
+import { useGitHubStore } from "@/store/useGitHubStore";
+import { isBrokenTokenError } from "@/lib/githubAuth";
+import { SignInAgain } from "@/components/github/SignInAgain";
 import { useNetworkStore } from "@/store/useNetworkStore";
 import { useIssueStore, type IssueFilter } from "@/store/useIssueStore";
 import { useIssueList } from "@/hooks/queries/useIssues";
@@ -37,11 +39,10 @@ export function IssueTab() {
   const setFilter = useIssueStore((s) => s.setFilter);
   const selectedNumber = useIssueStore((s) => s.selectedNumber);
   const selectIssue = useIssueStore((s) => s.selectIssue);
-  const reauth = useGitHubStore((s) => s.reauth);
+  const brokenLogin = useGitHubStore((s) => s.brokenLogin);
   const openSignIn = useGitHubStore((s) => s.openSignIn);
 
   const [hasRemote, setHasRemote] = useState<boolean | null>(null);
-  const [reauthing, setReauthing] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const { width, onPointerDown } = useResizableWidth("panel-width:issue-list", 260, 240, 640);
   const queryClient = useQueryClient();
@@ -107,23 +108,8 @@ export function IssueTab() {
     );
   }
 
-  if (loadError && isBrokenTokenError(loadError)) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 bg-dot-grid text-center text-sm text-muted-foreground">
-        <TriangleAlertIcon className="size-8 text-destructive" />
-        <p className="max-w-sm">{loadError}</p>
-        <Button
-          variant="secondary"
-          disabled={reauthing}
-          onClick={() => {
-            setReauthing(true);
-            void reauth(currentLogin).finally(() => setReauthing(false));
-          }}
-        >
-          {reauthing ? "Reconnecting…" : "Reconnect GitHub"}
-        </Button>
-      </div>
-    );
+  if (brokenLogin === currentLogin || (loadError && isBrokenTokenError(loadError))) {
+    return <SignInAgain login={currentLogin} />;
   }
 
   if (hasRemote === false) {

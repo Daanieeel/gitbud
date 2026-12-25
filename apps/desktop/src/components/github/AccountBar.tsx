@@ -40,6 +40,7 @@ import type { SshIdentity } from "@/lib/types";
 import { AddSshIdentityDialog } from "./AddSshIdentityDialog";
 import { EditGitHubIdentityDialog } from "./EditGitHubIdentityDialog";
 import { DeviceFlowDialog } from "./DeviceFlowDialog";
+import { BROKEN_SIGN_IN_TEXT } from "@/lib/githubAuth";
 import { cn } from "@gitbud/ui/utils";
 
 function IdentityAvatar({ identity }: { identity: UnifiedIdentity }) {
@@ -71,6 +72,7 @@ export function AccountBar({ collapsed }: { collapsed?: boolean } = {}) {
   const accounts = useGitHubStore((s) => s.accounts);
   const brokenLogin = useGitHubStore((s) => s.brokenLogin);
   const reauth = useGitHubStore((s) => s.reauth);
+  const brokenReason = useGitHubStore((s) => s.brokenReason);
   const sshIdentities = useIdentityStore((s) => s.sshIdentities);
   const identities = useMemo<UnifiedIdentity[]>(
     () => [
@@ -137,10 +139,10 @@ export function AccountBar({ collapsed }: { collapsed?: boolean } = {}) {
     }
   };
 
-  const doReauth = async (login: string) => {
+  const doReauth = async () => {
     setReauthing(true);
     try {
-      await reauth(login);
+      await reauth();
     } finally {
       setReauthing(false);
     }
@@ -190,18 +192,16 @@ export function AccountBar({ collapsed }: { collapsed?: boolean } = {}) {
             GitHub sign-in expired
           </span>
           <span>
-            Token for <code>{identityLabel(brokenIdentity)}</code> is missing from the system
-            keychain. Reconnect to keep using it.
+            Token for <code>{identityLabel(brokenIdentity)}</code>{" "}
+            {BROKEN_SIGN_IN_TEXT[brokenReason]}. Sign in again to keep using it.
           </span>
           <Button
             size="sm"
             variant="secondary"
             disabled={reauthing}
-            // SAFETY: this button only renders when `brokenIdentity` is truthy, which requires
-            // its `login` to have matched `brokenLogin` above — so `brokenLogin` is set here.
-            onClick={() => void doReauth(brokenLogin as string)}
+            onClick={() => void doReauth()}
           >
-            {reauthing ? "Reconnecting…" : "Reconnect GitHub"}
+            {reauthing ? "Starting sign-in…" : "Sign in again"}
           </Button>
         </div>
       )}

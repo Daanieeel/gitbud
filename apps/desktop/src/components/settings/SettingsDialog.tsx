@@ -68,6 +68,7 @@ import { useSettingsStore } from "@/store/useSettingsStore";
 import { listTimezones, systemTimezone } from "@/lib/timezone";
 import { countryForTimezone, countryNameForTimezone, flagAssetCode } from "@/lib/timezoneCountries";
 import { SingleSelectField, type SingleSelectOption } from "@/components/pr/SingleSelectField";
+import { BROKEN_SIGN_IN_TEXT } from "@/lib/githubAuth";
 import { useGitHubStore } from "@/store/useGitHubStore";
 import { useRepoStore } from "@/store/useRepoStore";
 import {
@@ -424,6 +425,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const brokenLogin = useGitHubStore((s) => s.brokenLogin);
   const removeAccount = useGitHubStore((s) => s.removeAccount);
   const reauth = useGitHubStore((s) => s.reauth);
+  const brokenReason = useGitHubStore((s) => s.brokenReason);
   const sshIdentities = useIdentityStore((s) => s.sshIdentities);
   const removeSshIdentity = useIdentityStore((s) => s.removeSshIdentity);
   const setActiveIdentity = useIdentityStore((s) => s.setActive);
@@ -850,9 +852,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                                     disabled={reauthingLogin === identity.login}
                                     onClick={() => {
                                       setReauthingLogin(identity.login);
-                                      void reauth(identity.login).finally(() =>
-                                        setReauthingLogin(null),
-                                      );
+                                      void reauth().finally(() => setReauthingLogin(null));
                                     }}
                                   >
                                     <TriangleAlertIcon className="size-3.5 text-destructive" />
@@ -860,7 +860,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                                   </Button>
                                 </TooltipTrigger>
                                 <TooltipContent>
-                                  Token missing from the system keychain
+                                  The token {BROKEN_SIGN_IN_TEXT[brokenReason]}
                                 </TooltipContent>
                               </Tooltip>
                             ) : (
