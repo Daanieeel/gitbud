@@ -32,6 +32,8 @@ export const queryKeys = {
   tags: (repoPath: string) => ["repo", repoPath, "tags"] as const,
   worktrees: (repoPath: string) => ["repo", repoPath, "worktrees"] as const,
   submodules: (repoPath: string) => ["repo", repoPath, "submodules"] as const,
+  expectedWorkflows: (repoPath: string, headSha: string, baseRef: string) =>
+    ["repo", repoPath, "expected-workflows", headSha, baseRef] as const,
   hasLfs: (repoPath: string) => ["repo", repoPath, "has-lfs"] as const,
 
   // GitHub/PR domain — keyed by (repoPath, login) rather than nested under "repo" since login

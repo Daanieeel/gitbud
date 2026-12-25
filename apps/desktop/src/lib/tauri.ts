@@ -281,6 +281,13 @@ export const api = {
     invoke<void>("sync_upstream", { repoPath, branch }),
   checkoutPullRequestBranch: (repoPath: string, number: number, headRef: string, headSha: string) =>
     invoke<string>("checkout_pull_request_branch", { repoPath, number, headRef, headSha }),
+  expectedPrWorkflows: (
+    repoPath: string,
+    headSha: string,
+    baseSha: string,
+    headRef: string,
+    baseRef: string,
+  ) => invoke<string[]>("expected_pr_workflows", { repoPath, headSha, baseSha, headRef, baseRef }),
   checkoutPullRequest: (repoPath: string, number: number) =>
     invoke<string>("checkout_pull_request", { repoPath, number }),
 

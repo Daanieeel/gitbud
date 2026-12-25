@@ -14,6 +14,8 @@ import { SingleSelectField } from "./SingleSelectField";
 import { useMergePullRequest } from "@/hooks/queries/usePullRequests";
 import { useBranches } from "@/hooks/queries/useBranches";
 import { usePullRequestMeta } from "@/hooks/queries/usePullRequestMeta";
+import { useExpectedWorkflows } from "@/hooks/queries/useExpectedWorkflows";
+import { missingChecksWarning } from "@/lib/missingChecks";
 import { ConflictNotice } from "./ConflictNotice";
 import { prPollIntervalMs, useCheckRuns, useIsPrTabActive } from "@/hooks/queries/useCheckRuns";
 import { CheckRunsRefresh } from "./CheckRunsRefresh";
@@ -111,13 +113,22 @@ export function MergePRDialog({
   );
   const [repoSettings, setRepoSettings] = useState<RepoMergeSettings | null>(null);
 
+  // Whether check runs have been fetched live since this opening, so an empty list from the local
+  // mirror never reads as "GitHub reported nothing".
+  const [checksSettled, setChecksSettled] = useState(false);
+
   // Force a fresh check-runs fetch every time this dialog opens — you're about to merge, so a
   // 20s-stale CI result (the shared staleTime CIBadge also uses) isn't good enough here.
   useEffect(() => {
-    if (open)
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.checkRuns(repoPath, login, pr.head_sha),
-      });
+    setChecksSettled(false);
+    if (!open) return;
+    let cancelled = false;
+    void queryClient
+      .invalidateQueries({ queryKey: queryKeys.checkRuns(repoPath, login, pr.head_sha) })
+      .then(() => !cancelled && setChecksSettled(true));
+    return () => {
+      cancelled = true;
+    };
   }, [open, repoPath, login, pr.head_sha, queryClient]);
 
   useEffect(() => {
@@ -191,8 +202,17 @@ export function MergePRDialog({
   const blockedReason = firstMatch([
     [conflicts === "conflicted", `Resolve the merge conflicts with ${pr.base_ref} first`],
   ]);
+  const { data: workflows } = useExpectedWorkflows(open ? repoPath : null, pr, targetBase);
+  const missingChecks = missingChecksWarning({
+    checkRuns: runs,
+    settled: checksSettled,
+    conflicts,
+    workflows,
+  });
   const cautionReason = firstMatch([
     [conflicts === "unknown", "GitHub is still checking for conflicts"],
+    [runs === null || (runs.length === 0 && !checksSettled), "Checks are still loading"],
+    [missingChecks !== null, "No checks have been reported for this commit"],
     [!allChecksPassing, "Not all checks have passed yet"],
   ]);
   const mergeButton = (
@@ -302,6 +322,11 @@ export function MergePRDialog({
                       <Skeleton className="ml-auto h-3 w-14" />
                     </div>
                   ))}
+                </div>
+              ) : missingChecks ? (
+                <div className="flex gap-1.5 px-1 py-0.5 text-caution">
+                  <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+                  <span>{missingChecks}</span>
                 </div>
               ) : runs.length === 0 ? (
                 <span className="text-muted-foreground">No checks reported</span>

@@ -23,6 +23,7 @@ mod submodules;
 mod system;
 mod tags;
 mod watch;
+mod workflows;
 mod workspaces;
 mod worktrees;
 
@@ -1254,6 +1255,21 @@ async fn checkout_pull_request_branch(
         git_shell::checkout_pull_request_branch(
             &app, &repo_path, number, &head_ref, &head_sha, &repo_path,
         )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn expected_pr_workflows(
+    repo_path: String,
+    head_sha: String,
+    base_sha: String,
+    head_ref: String,
+    base_ref: String,
+) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        workflows::expected_for_pr(&repo_path, &head_sha, &base_sha, &head_ref, &base_ref)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -2970,6 +2986,7 @@ pub fn run() {
             sync_upstream,
             checkout_pull_request,
             checkout_pull_request_branch,
+            expected_pr_workflows,
             path_exists,
             open_in_terminal,
             open_in_editor,
