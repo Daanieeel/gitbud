@@ -72,7 +72,7 @@ pub mod test_support {
                 ("user.name", "Test"),
                 ("user.email", "test@example.com"),
                 ("core.autocrlf", "false"),
-                ("core.excludesFile", ""),
+                ("core.excludesFile", ".git/no-global-excludes"),
                 ("commit.gpgsign", "false"),
                 ("merge.conflictStyle", "merge"),
             ] {

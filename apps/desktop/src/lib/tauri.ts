@@ -13,6 +13,9 @@ import type {
   ConflictDocument,
   ConflictSideChoice,
   TextEncoding,
+  GitignoreFile,
+  GitignoreAnalysis,
+  IgnoreCheck,
   CommitSearchResult,
   CommitVerification,
   CompareResult,
@@ -79,6 +82,20 @@ export const api = {
     invoke<void>("ignore_folder", { repoPath, folderPath }),
   ignoreExtension: (repoPath: string, extension: string) =>
     invoke<void>("ignore_extension", { repoPath, extension }),
+  readGitignore: (repoPath: string) => invoke<GitignoreFile>("read_gitignore", { repoPath }),
+  writeGitignore: (
+    repoPath: string,
+    content: string,
+    encoding: TextEncoding,
+    expected: string | null,
+  ) => invoke<void>("write_gitignore", { repoPath, content, encoding, expected }),
+  analyzeGitignore: (repoPath: string, content: string) =>
+    invoke<GitignoreAnalysis>("analyze_gitignore", { repoPath, content }),
+  checkIgnore: (repoPath: string, path: string) =>
+    invoke<IgnoreCheck>("check_ignore", { repoPath, path }),
+  untrackFiles: (repoPath: string, paths: string[]) =>
+    invoke<void>("untrack_files", { repoPath, paths }),
+
   getConflictDocument: (repoPath: string, path: string) =>
     invoke<ConflictDocument>("get_conflict_document", { repoPath, path }),
   saveConflictResolution: (

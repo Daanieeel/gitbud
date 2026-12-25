@@ -6,6 +6,7 @@ mod diff;
 mod git_cli;
 mod git_shell;
 mod github;
+mod gitignore_rules;
 mod history;
 mod hunk;
 mod image_diff;
@@ -25,6 +26,7 @@ mod system;
 mod tags;
 mod text_codec;
 mod watch;
+mod wildmatch;
 mod workspaces;
 mod worktrees;
 
@@ -585,6 +587,56 @@ async fn blame_file(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+// --- .gitignore tab ---
+
+#[tauri::command]
+async fn read_gitignore(repo_path: String) -> Result<gitignore_rules::GitignoreFile, String> {
+    tauri::async_runtime::spawn_blocking(move || gitignore_rules::read(&repo_path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn write_gitignore(
+    repo_path: String,
+    content: String,
+    encoding: text_codec::Encoding,
+    expected: Option<String>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        gitignore_rules::write(&repo_path, &content, encoding, expected.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn analyze_gitignore(
+    repo_path: String,
+    content: String,
+) -> Result<gitignore_rules::Analysis, String> {
+    tauri::async_runtime::spawn_blocking(move || gitignore_rules::analyze(&repo_path, &content))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn check_ignore(
+    repo_path: String,
+    path: String,
+) -> Result<gitignore_rules::IgnoreCheck, String> {
+    tauri::async_runtime::spawn_blocking(move || gitignore_rules::check(&repo_path, &path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn untrack_files(repo_path: String, paths: Vec<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || gitignore_rules::untrack(&repo_path, &paths))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 // --- repo list config ---
@@ -2923,6 +2975,11 @@ pub fn run() {
             check_lfs_files,
             git_lfs_pull,
             git_lfs_push,
+            read_gitignore,
+            write_gitignore,
+            analyze_gitignore,
+            check_ignore,
+            untrack_files,
             get_conflict_document,
             save_conflict_resolution,
             resolve_conflict_side,

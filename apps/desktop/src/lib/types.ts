@@ -104,6 +104,32 @@ export interface Blame {
   lines: BlameLine[];
 }
 
+export interface GitignoreFile {
+  exists: boolean;
+  text: string;
+  encoding: TextEncoding;
+}
+
+export interface RuleMatches {
+  line: number;
+  count: number;
+  paths: string[];
+  tracked: string[];
+}
+
+export interface GitignoreAnalysis {
+  rules: RuleMatches[];
+  truncated: boolean;
+}
+
+export interface IgnoreCheck {
+  ignored: boolean;
+  source: string | null;
+  line: number | null;
+  pattern: string | null;
+  tracked: boolean;
+}
+
 export interface RebaseTodoItem {
   oid: string;
   action: "pick" | "squash" | "fixup" | "drop";

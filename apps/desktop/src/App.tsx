@@ -13,6 +13,7 @@ import { ResolveDivergedPullDialog } from "@/components/repo/ResolveDivergedPull
 import { ResolveUnstagedPullDialog } from "@/components/repo/ResolveUnstagedPullDialog";
 import { ConflictEditorHost } from "@/components/conflict/ConflictEditorHost";
 import { BlameDialog } from "@/components/changes/BlameDialog";
+import { GitignoreTab } from "@/components/gitignore/GitignoreTab";
 import { Toaster } from "@gitbud/ui/sonner";
 import { TooltipProvider } from "@gitbud/ui/tooltip";
 import { AvatarCacheProvider } from "@gitbud/ui/avatar-cache";
@@ -180,6 +181,7 @@ function App() {
                       {activeTab === "history" && <HistoryTab />}
                       {activeTab === "pulls" && <PRTab />}
                       {activeTab === "issues" && <IssueTab />}
+                      {activeTab === "gitignore" && <GitignoreTab />}
                     </div>
                   </>
                 ) : (

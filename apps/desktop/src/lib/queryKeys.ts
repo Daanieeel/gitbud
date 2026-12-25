@@ -31,6 +31,9 @@ export const queryKeys = {
   conflict: (repoPath: string, path: string) => ["repo", repoPath, "conflict", path] as const,
   blame: (repoPath: string, path: string, rev: string | null) =>
     ["repo", repoPath, "blame", path, rev] as const,
+  gitignore: (repoPath: string) => ["repo", repoPath, "gitignore"] as const,
+  gitignoreAnalysis: (repoPath: string, content: string) =>
+    ["repo", repoPath, "gitignore-analysis", content] as const,
   reflog: (repoPath: string) => ["repo", repoPath, "reflog"] as const,
   tags: (repoPath: string) => ["repo", repoPath, "tags"] as const,
   worktrees: (repoPath: string) => ["repo", repoPath, "worktrees"] as const,

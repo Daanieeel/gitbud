@@ -28,14 +28,14 @@ interface RepoState {
   commitDescription: string;
   amending: boolean;
 
-  activeTab: "changes" | "history" | "pulls" | "issues";
+  activeTab: "changes" | "history" | "pulls" | "issues" | "gitignore";
 
   globalListenersReady: boolean;
 
   initGlobalListeners: () => Promise<void>;
   loadRepos: () => Promise<void>;
   selectRepo: (path: string) => Promise<void>;
-  setActiveTab: (tab: "changes" | "history" | "pulls" | "issues") => void;
+  setActiveTab: (tab: "changes" | "history" | "pulls" | "issues" | "gitignore") => void;
 
   selectFile: (path: string | null) => void;
   setCommitSummary: (value: string) => void;
