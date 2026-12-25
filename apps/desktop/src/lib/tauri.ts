@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AheadBehind,
   AssignableUser,
-  BlameLine,
+  Blame,
   BranchInfo,
   BranchProtectionRequirements,
   CheckRun,
@@ -203,8 +203,8 @@ export const api = {
   deleteTag: (repoPath: string, name: string) => invoke<void>("delete_tag", { repoPath, name }),
   pushTag: (repoPath: string, name: string) => invoke<void>("push_tag", { repoPath, name }),
 
-  blameFile: (repoPath: string, path: string) =>
-    invoke<BlameLine[]>("blame_file", { repoPath, path }),
+  blameFile: (repoPath: string, path: string, rev: string | null) =>
+    invoke<Blame>("blame_file", { repoPath, path, rev }),
 
   interactiveRebase: (repoPath: string, baseOid: string, todo: RebaseTodoItem[]) =>
     invoke<RebaseResult>("interactive_rebase", { repoPath, baseOid, todo }),

@@ -83,12 +83,25 @@ export interface TagInfo {
   message: string | null;
 }
 
-export interface BlameLine {
-  line_no: number;
-  oid: string;
+export interface BlameCommit {
   author_name: string;
+  author_email: string;
   summary: string;
   timestamp: number;
+}
+
+export interface BlameLine {
+  line_no: number;
+  orig_line_no: number;
+  oid: string;
+  text: string;
+  previous: { oid: string; path: string } | null;
+}
+
+export interface Blame {
+  binary: boolean;
+  commits: Record<string, BlameCommit>;
+  lines: BlameLine[];
 }
 
 export interface RebaseTodoItem {

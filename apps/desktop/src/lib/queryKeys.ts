@@ -29,6 +29,8 @@ export const queryKeys = {
   commitFileDiff: (repoPath: string, oid: string, path: string) =>
     ["repo", repoPath, "commit-file-diff", oid, path] as const,
   conflict: (repoPath: string, path: string) => ["repo", repoPath, "conflict", path] as const,
+  blame: (repoPath: string, path: string, rev: string | null) =>
+    ["repo", repoPath, "blame", path, rev] as const,
   reflog: (repoPath: string) => ["repo", repoPath, "reflog"] as const,
   tags: (repoPath: string) => ["repo", repoPath, "tags"] as const,
   worktrees: (repoPath: string) => ["repo", repoPath, "worktrees"] as const,

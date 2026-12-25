@@ -575,10 +575,16 @@ async fn update_all_submodules(app: AppHandle, repo_path: String) -> Result<(), 
 // --- blame ---
 
 #[tauri::command]
-async fn blame_file(repo_path: String, path: String) -> Result<Vec<blame::BlameLine>, String> {
-    tauri::async_runtime::spawn_blocking(move || blame::blame_file(&repo_path, &path))
-        .await
-        .map_err(|e| e.to_string())?
+async fn blame_file(
+    repo_path: String,
+    path: String,
+    rev: Option<String>,
+) -> Result<blame::Blame, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        blame::blame_file(&repo_path, &path, rev.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 // --- repo list config ---
