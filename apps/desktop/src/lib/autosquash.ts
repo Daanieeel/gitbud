@@ -10,14 +10,13 @@ interface AutosquashRow<T extends AutosquashCommit> {
   action: RebaseAction;
 }
 
+/** `fixup! fixup! x` targets `x`, with the action of the outermost prefix, as in git. */
 function parseAutosquashPrefix(
   summary: string,
 ): { action: "fixup" | "squash"; target: string } | null {
-  const fixup = summary.match(/^fixup!\s+(.+)$/);
-  if (fixup) return { action: "fixup", target: fixup[1] };
-  const squash = summary.match(/^squash!\s+(.+)$/);
-  if (squash) return { action: "squash", target: squash[1] };
-  return null;
+  const match = summary.match(/^(fixup|squash)!\s+(?:(?:fixup|squash)!\s+)*(.+)$/);
+  if (!match) return null;
+  return { action: match[1] === "squash" ? "squash" : "fixup", target: match[2] };
 }
 
 /** `git rebase --autosquash`, applied to an already-built pick list: any commit whose summary
@@ -37,17 +36,29 @@ export function applyAutosquash<T extends AutosquashCommit>(
       result.push(row);
       continue;
     }
-    const targetIndex = result.findIndex((r) => r.commit.summary === parsed.target);
+    // An exact summary wins over a shortened one, both as git does it.
+    const exact = result.findIndex((r) => r.commit.summary === parsed.target);
+    const targetIndex =
+      exact !== -1
+        ? exact
+        : result.findIndex(
+            (r) =>
+              !parseAutosquashPrefix(r.commit.summary) &&
+              r.commit.summary.startsWith(parsed.target),
+          );
     if (targetIndex === -1) {
       result.push(row);
       continue;
     }
     // Stack after any fixups/squashes already placed on this same target, so a target with
     // multiple fixups keeps them in their original relative order.
+    const targetSummary = result[targetIndex].commit.summary;
     let insertAt = targetIndex + 1;
     while (
       insertAt < result.length &&
-      parseAutosquashPrefix(result[insertAt].commit.summary)?.target === parsed.target
+      targetSummary.startsWith(
+        parseAutosquashPrefix(result[insertAt].commit.summary)?.target ?? "\0",
+      )
     ) {
       insertAt++;
     }

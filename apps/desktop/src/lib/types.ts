@@ -1,3 +1,5 @@
+import type { MergeSources } from "@/lib/merge3";
+
 export type ChangeKind =
   | "added"
   | "modified"
@@ -27,7 +29,7 @@ export interface BranchInfo {
   is_remote: boolean;
 }
 
-import type { DiffHunk, FileDiff } from "@gitbud/ui/diff-types";
+import type { FileDiff } from "@gitbud/ui/diff-types";
 export type {
   LineKind,
   DiffLine,
@@ -117,17 +119,20 @@ export interface RepoEntry {
   identity_id: string | null;
 }
 
-export interface ConflictSide {
-  exists: boolean;
-  hunks: DiffHunk[];
+export type TextEncoding = "utf8" | "utf8-bom" | "utf16-le" | "utf16-be" | "latin1";
+
+export interface ConflictDocument extends MergeSources {
+  base_exists: boolean;
+  ours_exists: boolean;
+  theirs_exists: boolean;
+  binary: boolean;
+  encoding: TextEncoding;
+  working: string | null;
+  working_hash: string | null;
+  working_modified: boolean;
 }
 
-export interface ConflictSides {
-  base_exists: boolean;
-  base_text: string;
-  ours: ConflictSide;
-  theirs: ConflictSide;
-}
+export type ConflictSideChoice = "ours" | "theirs" | "delete";
 
 export interface LfsFileInfo {
   path: string;

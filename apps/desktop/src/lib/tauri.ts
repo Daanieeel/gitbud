@@ -10,7 +10,9 @@ import type {
   ClosingIssueRef,
   CommitDetail,
   CommitEntry,
-  ConflictSides,
+  ConflictDocument,
+  ConflictSideChoice,
+  TextEncoding,
   CommitSearchResult,
   CommitVerification,
   CompareResult,
@@ -77,12 +79,26 @@ export const api = {
     invoke<void>("ignore_folder", { repoPath, folderPath }),
   ignoreExtension: (repoPath: string, extension: string) =>
     invoke<void>("ignore_extension", { repoPath, extension }),
-  resolveConflict: (repoPath: string, path: string, side: "ours" | "theirs") =>
-    invoke<void>("resolve_conflict", { repoPath, path, side }),
-  getConflictSides: (repoPath: string, path: string) =>
-    invoke<ConflictSides>("get_conflict_sides", { repoPath, path }),
-  resolveConflictWithContent: (repoPath: string, path: string, content: string) =>
-    invoke<void>("resolve_conflict_with_content", { repoPath, path, content }),
+  getConflictDocument: (repoPath: string, path: string) =>
+    invoke<ConflictDocument>("get_conflict_document", { repoPath, path }),
+  saveConflictResolution: (
+    repoPath: string,
+    path: string,
+    content: string,
+    encoding: TextEncoding,
+    expectedHash: string | null,
+    stage: boolean,
+  ) =>
+    invoke<string>("save_conflict_resolution", {
+      repoPath,
+      path,
+      content,
+      encoding,
+      expectedHash,
+      stage,
+    }),
+  resolveConflictSide: (repoPath: string, path: string, side: ConflictSideChoice) =>
+    invoke<void>("resolve_conflict_side", { repoPath, path, side }),
 
   hasGpg: () => invoke<boolean>("has_gpg"),
   installGpgViaBrew: () => invoke<void>("install_gpg_via_brew"),
