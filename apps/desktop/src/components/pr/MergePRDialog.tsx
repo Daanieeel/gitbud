@@ -256,11 +256,11 @@ export function MergePRDialog({ open, onOpenChange, repoPath, login, pr }: Merge
                 <div className="flex max-h-40 flex-col overflow-auto">
                   {runs.map((r) => (
                     <a
-                      key={r.name}
+                      key={`${r.name} ${r.html_url}`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
-                        void openUrl(r.html_url);
+                        if (r.html_url) void openUrl(r.html_url);
                       }}
                       className="flex items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-accent"
                     >

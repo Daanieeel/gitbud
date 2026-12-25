@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::auth::web_base;
+use super::checks::commit_checks;
 use super::client::{check, send_with_retry};
 pub(super) use super::client::{send_checked, GhClient};
 use crate::diff::{DiffHunk, DiffLine, FileDiff, LineKind, PrFileEntry};
@@ -3085,13 +3086,8 @@ pub struct CheckRun {
     pub completed_at: Option<String>,
 }
 
-#[derive(Deserialize)]
-struct CheckRunsResponse {
-    check_runs: Vec<CheckRun>,
-}
-
-/// Fetches GitHub Actions check-run results for a commit sha (used for CI status badges
-/// on PR rows and commit rows).
+/// The CI results for a commit sha (used for CI status badges on PR rows and commit rows): all
+/// check runs plus legacy commit statuses, see `checks.rs`.
 pub async fn list_check_runs(
     host: &str,
     token: &str,
@@ -3100,10 +3096,7 @@ pub async fn list_check_runs(
     sha: &str,
 ) -> Result<Vec<CheckRun>, String> {
     let gh = GhClient::new(host, token)?;
-    let path = format!("/repos/{owner}/{repo}/commits/{sha}/check-runs?per_page=50");
-    let res = send_checked(gh.get(&path)).await?;
-    let parsed: CheckRunsResponse = res.json().await.map_err(|e| e.to_string())?;
-    Ok(parsed.check_runs)
+    commit_checks(&gh, owner, repo, sha).await
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

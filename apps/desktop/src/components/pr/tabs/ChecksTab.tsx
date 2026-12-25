@@ -18,7 +18,7 @@ function CheckRunRow({ run }: { run: CheckRun }) {
       href="#"
       onClick={(e) => {
         e.preventDefault();
-        void openUrl(run.html_url);
+        if (run.html_url) void openUrl(run.html_url);
       }}
       className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent"
     >
@@ -75,7 +75,7 @@ export function ChecksTab({ repoPath, login, pr }: ChecksTabProps) {
         <div className="mb-3 flex flex-col gap-0.5">
           <span className="px-2 text-xs font-medium text-muted-foreground">Required</span>
           {required.map((r) => (
-            <CheckRunRow key={r.name} run={r} />
+            <CheckRunRow key={`${r.name} ${r.html_url}`} run={r} />
           ))}
         </div>
       )}
@@ -85,7 +85,7 @@ export function ChecksTab({ repoPath, login, pr }: ChecksTabProps) {
             {required.length > 0 ? "Optional" : "All checks"}
           </span>
           {optional.map((r) => (
-            <CheckRunRow key={r.name} run={r} />
+            <CheckRunRow key={`${r.name} ${r.html_url}`} run={r} />
           ))}
         </div>
       )}

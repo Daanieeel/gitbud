@@ -122,8 +122,9 @@ export function CIBadge({ repoPath, login, sha, pollIntervalMs = null }: CIBadge
           </div>
           {runs.map((run) => (
             <a
-              key={run.name}
-              href={run.html_url}
+              key={`${run.name} ${run.html_url}`}
+              // A legacy commit status may come without a details page.
+              href={run.html_url || undefined}
               target="_blank"
               rel="noreferrer"
               className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent"
