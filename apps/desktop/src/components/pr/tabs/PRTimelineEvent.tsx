@@ -337,7 +337,7 @@ export function PRTimelineEvent({
                 {ghEvent.source_issue_title}
               </a>
               <span
-                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                className={`shrink-0 rounded-sm px-2 py-0.5 text-[10px] font-medium ${
                   closed
                     ? "bg-accent-purple/15 text-accent-purple"
                     : "bg-accent-green/15 text-accent-green"

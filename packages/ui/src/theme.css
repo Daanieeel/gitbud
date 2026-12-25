@@ -121,8 +121,4 @@
   --color-caution: var(--accent-yellow);
   --text-ui: 0.8125rem;
   --text-ui--line-height: 1.25rem;
-  --radius-sm: 7px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
 }

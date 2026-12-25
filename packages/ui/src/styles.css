@@ -118,13 +118,16 @@ html[data-modal-overlay] body {
 @theme inline {
   /* Tailwind's own scale follows the elevations too, so every `shadow-sm` or `shadow-lg`
      already in the app is lit and layered the same way in both themes. */
-  /* A step rounder than the raw tokens in `theme.css`. */
-  --radius-xs: 3px;
-  --radius-sm: 9px;
-  --radius-md: 12px;
-  --radius-lg: 14px;
-  --radius-xl: 20px;
-  --radius-2xl: 24px;
+  /* Tight corners: controls at 6px, popovers at 8px, panels and dialogs at 10px. `sm` is what
+     fits inside a popover, one border and padding in. */
+  --radius: 3px;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
+  --radius-3xl: 14px;
   --shadow-xs: var(--elev-control);
   --shadow-sm: var(--elev-control);
   --shadow-md: var(--elev-card);
@@ -197,7 +200,7 @@ html[data-modal-overlay] body {
        or lighter (dark) than whatever it's on: page, card, table cell or table header. */
     background: color-mix(in oklab, var(--foreground) 8%, transparent);
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    border-radius: 0.25rem;
+    border-radius: 3px;
     padding: 0.1em 0.4em;
     font-size: 0.85em;
   }
@@ -359,7 +362,7 @@ html[data-modal-overlay] body {
    * the parent `li[data-checked]` is `items-start` so a multi-line item keeps the checkbox
    * pinned to line one instead of drifting toward the whole block's vertical center. */
   margin-top: 0.1875rem;
-  border-radius: 4px;
+  border-radius: 3px;
   border: 1px solid var(--input);
   box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   cursor: pointer;

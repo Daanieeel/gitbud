@@ -87,7 +87,7 @@ export function LicenseToc({ items }: { items: LicenseTocItem[] }) {
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        className="border-border bg-card/80 hover:bg-card fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-full border px-5 py-2 text-sm font-medium shadow-lg backdrop-blur-md transition-colors sm:left-1/2 sm:-translate-x-1/2"
+        className="border-border bg-card/80 hover:bg-card fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-md border px-5 py-2 text-sm font-medium shadow-lg backdrop-blur-md transition-colors sm:left-1/2 sm:-translate-x-1/2"
       >
         <List className="size-4" aria-hidden />
         Contents
