@@ -159,7 +159,9 @@ function Rules({ repoPath, file }: { repoPath: string; file: GitignoreFile }) {
       <Dialog open={untracking !== null} onOpenChange={(open) => !open && setUntracking(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Stop tracking {untracking?.length} files?</DialogTitle>
+            <DialogTitle>
+              Stop tracking {untracking?.length} {untracking?.length === 1 ? "file" : "files"}?
+            </DialogTitle>
             <DialogDescription>
               This runs git rm --cached. The files stay on your disk, but the next commit removes
               them from the repository, and others lose them when they pull it.

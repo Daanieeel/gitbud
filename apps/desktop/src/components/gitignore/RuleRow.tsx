@@ -64,7 +64,7 @@ function Matches({ rule, matches }: { rule: Rule; matches: RuleMatches | undefin
           {matches.count} {matches.count === 1 ? "match" : "matches"}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="max-h-72 w-96 overflow-auto">
+      <PopoverContent align="end" className="max-h-72 w-96 overflow-auto p-3">
         <ul className="font-mono text-xs">
           {matches.paths.map((path) => (
             <li key={path} className="truncate">
