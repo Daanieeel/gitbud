@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { applyAutosquash, type RebaseAction } from "./autosquash";
 
 function rows(...summaries: string[]) {
+  // SAFETY: widens the literal "pick" so results can be compared with any action.
   return summaries.map((summary, i) => ({
     commit: { oid: String(i), summary },
     action: "pick" as RebaseAction,

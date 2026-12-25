@@ -82,7 +82,7 @@ export function useConflictDraft(repoPath: string, path: string) {
     });
   };
 
-  const finish = async (action: () => Promise<unknown>) => {
+  const finish = async (action: () => Promise<void>) => {
     setBusy(true);
     try {
       await action();
@@ -141,5 +141,3 @@ export function useConflictDraft(repoPath: string, path: string) {
     discard: () => clearDraft(key),
   };
 }
-
-export type ConflictDraftState = ReturnType<typeof useConflictDraft>;

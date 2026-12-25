@@ -144,13 +144,13 @@ function terminated(text: string, eol: Eol): string {
 }
 
 export function pickText(block: ResultBlock, pick: Pick): string {
-  const options: Record<Pick, () => string> = {
+  const options = {
     ours: () => block.ours,
     theirs: () => block.theirs,
     base: () => block.base,
     neither: () => "",
     both: () => (block.theirs ? terminated(block.ours, block.eol) + block.theirs : block.ours),
-  };
+  } satisfies Record<Pick, () => string>;
   return options[pick]();
 }
 
@@ -163,7 +163,7 @@ export function initialResult(sources: MergeSources): MergeResult {
   const eol = detectEol(sources.ours, sources.theirs, sources.base);
   let text = "";
   const blocks: ResultBlock[] = [];
-  const append: Record<RegionKind, (region: Region) => void> = {
+  const append = {
     stable: (r) => (text += r.base.join("")),
     ours: (r) => (text += r.ours.join("")),
     theirs: (r) => (text += r.theirs.join("")),
@@ -183,7 +183,7 @@ export function initialResult(sources: MergeSources): MergeResult {
         resolution: null,
       });
     },
-  };
+  } satisfies Record<RegionKind, (region: Region) => void>;
   for (const region of buildRegions(sources)) append[region.kind](region);
   return { text, blocks };
 }
@@ -288,10 +288,6 @@ export function fromDisplayOffset(text: string, offset: number): number {
     real += text[real] === "\r" && text[real + 1] === "\n" ? 2 : 1;
   }
   return real;
-}
-
-export function toDisplayOffset(text: string, offset: number): number {
-  return toDisplayText(text.slice(0, offset)).length;
 }
 
 export interface TextEdit {

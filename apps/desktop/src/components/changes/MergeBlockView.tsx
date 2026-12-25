@@ -2,13 +2,13 @@ import { Button } from "@gitbud/ui/button";
 import { cn } from "@gitbud/ui/utils";
 import type { Pick, ResultBlock } from "@/lib/merge3";
 
-export const PICK_LABELS: Record<Pick, string> = {
+export const PICK_LABELS = {
   ours: "Mine",
   theirs: "Theirs",
   both: "Both",
   neither: "Neither",
   base: "Base",
-};
+} satisfies Record<Pick, string>;
 
 export const PICKS: Pick[] = ["ours", "theirs", "both", "neither", "base"];
 

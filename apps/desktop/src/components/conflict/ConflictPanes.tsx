@@ -6,13 +6,13 @@ import type { PaneLayout, PaneRow, Version } from "@/lib/conflictRows";
 
 export const ROW_HEIGHT = 20;
 
-const TITLES: Record<Version, string> = { ours: "Mine", base: "Base", theirs: "Theirs" };
+const TITLES = { ours: "Mine", base: "Base", theirs: "Theirs" } satisfies Record<Version, string>;
 
-const CHANGED: Record<Version, (row: PaneRow) => string> = {
+const CHANGED = {
   ours: (row) => (row.kind === "ours" || row.kind === "same" ? "bg-positive/10" : ""),
   base: () => "",
   theirs: (row) => (row.kind === "theirs" || row.kind === "same" ? "bg-caution/10" : ""),
-};
+} satisfies Record<Version, (row: PaneRow) => string>;
 
 export interface PanesHandle {
   /** Scrolls every pane so that `row` is at the top. */

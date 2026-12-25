@@ -197,7 +197,12 @@ pub fn load(repo_path: &str, path: &str) -> Result<ConflictDocument, String> {
         .chain(working_bytes.as_ref())
         .all(|b| b.len() <= MAX_EDITABLE_BYTES);
     let decoded: Option<Vec<(String, Encoding)>> = (regular && fits)
-        .then(|| bytes.iter().map(|b| text_codec::decode(b)).collect())
+        .then(|| {
+            bytes
+                .iter()
+                .map(|b| text_codec::decode(b))
+                .collect::<Option<Vec<_>>>()
+        })
         .flatten();
 
     let mut document = ConflictDocument {

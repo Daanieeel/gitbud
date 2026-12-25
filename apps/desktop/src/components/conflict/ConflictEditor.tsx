@@ -38,12 +38,12 @@ import { ConflictPanes, type PanesHandle } from "./ConflictPanes";
 import { ResultEditor, type ResultHandle } from "./ResultEditor";
 
 /** Alt and a digit. `e.code` because macOS turns Alt digits into other characters. */
-const PICK_KEYS: Record<string, Pick> = {
-  Digit1: "ours",
-  Digit2: "theirs",
-  Digit3: "both",
-  Digit4: "neither",
-};
+const PICK_KEYS = new Map<string, Pick>([
+  ["Digit1", "ours"],
+  ["Digit2", "theirs"],
+  ["Digit3", "both"],
+  ["Digit4", "neither"],
+]);
 
 const ACCEPT: Pick[] = ["ours", "theirs", "both", "neither"];
 
@@ -122,7 +122,7 @@ export function ConflictEditor({ repoPath, path, onResolved }: ConflictEditorPro
   const handleKeyDown = (e: KeyboardEvent) => {
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
-    const picked = e.altKey && !mod ? PICK_KEYS[e.code] : undefined;
+    const picked = e.altKey && !mod ? PICK_KEYS.get(e.code) : undefined;
     const action = firstMatch<() => void>([
       [mod && key === "s", requestSave],
       [mod && key === "z" && e.shiftKey, draft.redo],

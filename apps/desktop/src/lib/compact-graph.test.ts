@@ -3,6 +3,7 @@ import { toMainlineCommits } from "./compact-graph";
 import type { CommitEntry } from "./types";
 
 function commit(oid: string, ...parent_ids: string[]): CommitEntry {
+  // SAFETY: the graph code reads only the fields set here.
   return {
     oid,
     parent_ids,

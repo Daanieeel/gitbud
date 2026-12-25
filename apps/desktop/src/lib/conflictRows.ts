@@ -35,7 +35,7 @@ export function visibleLength(line: string): number {
 export function layoutPanes(regions: Region[], versions: Version[]): PaneLayout {
   const rows: PaneRow[] = [];
   const conflictRows: number[] = [];
-  const next: Record<Version, number> = { ours: 1, base: 1, theirs: 1 };
+  const next = { ours: 1, base: 1, theirs: 1 } satisfies Record<Version, number>;
   let columns = 0;
 
   for (const region of regions) {
