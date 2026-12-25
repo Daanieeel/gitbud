@@ -73,8 +73,10 @@ pub fn checkout_tag(repo_path: &str, name: &str) -> Result<(), String> {
         .find_reference(&format!("refs/tags/{name}"))
         .and_then(|r| r.peel_to_commit())
         .map_err(|e| e.message().to_string())?;
-    // The default checkout is the safe one: it refuses to overwrite local changes.
-    repo.checkout_tree(commit.as_object(), None)
+    // Safe: refuses to overwrite local changes.
+    let mut options = git2::build::CheckoutBuilder::new();
+    options.safe();
+    repo.checkout_tree(commit.as_object(), Some(&mut options))
         .map_err(|e| e.message().to_string())?;
     repo.set_head_detached(commit.id())
         .map_err(|e| e.message().to_string())

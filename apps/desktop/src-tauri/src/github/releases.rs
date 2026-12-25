@@ -1,5 +1,4 @@
-//! Read-only access to releases. The serialized types are provider neutral so other forges can
-//! return the same shapes from the same commands.
+//! Read-only access to GitHub releases.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -190,28 +189,30 @@ pub async fn get_release_commit(
     })
 }
 
+async fn write_body(mut res: reqwest::Response, path: &Path) -> Result<(), String> {
+    let mut file = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    while let Some(chunk) = res
+        .chunk()
+        .await
+        .map_err(|e| format!("Download failed: {}", e.without_url()))?
+    {
+        file.write_all(&chunk).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// Writes the body next to `dest` first and renames it into place, so a failed download never
 /// leaves a truncated file behind (or destroys the one being replaced).
-async fn save_body(mut res: reqwest::Response, dest: &Path) -> Result<(), String> {
+async fn save_body(res: reqwest::Response, dest: &Path) -> Result<(), String> {
     let mut name = dest
         .file_name()
         .ok_or("invalid destination")?
         .to_os_string();
     name.push(".gitbud-part");
     let part: PathBuf = dest.with_file_name(name);
-    let result = async {
-        let mut file = std::fs::File::create(&part).map_err(|e| e.to_string())?;
-        while let Some(chunk) = res
-            .chunk()
-            .await
-            .map_err(|e| format!("Download failed: {}", e.without_url()))?
-        {
-            file.write_all(&chunk).map_err(|e| e.to_string())?;
-        }
-        drop(file);
-        std::fs::rename(&part, dest).map_err(|e| e.to_string())
-    }
-    .await;
+    let result = write_body(res, &part)
+        .await
+        .and_then(|()| std::fs::rename(&part, dest).map_err(|e| e.to_string()));
     if result.is_err() {
         let _ = std::fs::remove_file(&part);
     }
