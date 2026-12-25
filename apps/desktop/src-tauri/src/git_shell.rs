@@ -585,11 +585,15 @@ pub fn checkout_pull_request_branch(
     head_sha: &str,
     event_id: &str,
 ) -> Result<String, String> {
+    // The PR's author picks this name, so it must never be able to read as a git option.
+    if head_ref.starts_with('-') {
+        return checkout_pull_request(app, repo_path, number, event_id);
+    }
     // Best effort: a deleted or fork-only branch simply fails to fetch and falls through.
     let _ = run_streaming(
         app,
         Some(repo_path),
-        &["fetch", "origin", head_ref],
+        &["fetch", "origin", &format!("refs/heads/{head_ref}")],
         event_id,
     );
     if !origin_branch_is_at(repo_path, head_ref, head_sha) {
