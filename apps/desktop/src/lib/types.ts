@@ -343,6 +343,26 @@ export interface RepoMergeSettings {
   delete_branch_on_merge: boolean;
 }
 
+export interface PrFingerprint {
+  number: number;
+  updated_at: string;
+  head_sha: string;
+  base_sha: string;
+  draft: boolean;
+  mergeable: string;
+  review_decision: string | null;
+  ci_state: string | null;
+  ci_count: number;
+  comment_count: number;
+  review_count: number;
+  thread_count: number;
+}
+
+export interface PrFingerprints {
+  prs: PrFingerprint[];
+  complete: boolean;
+}
+
 export interface CheckRun {
   name: string;
   status: string;

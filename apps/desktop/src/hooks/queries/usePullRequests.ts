@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import {
   useInfiniteQuery,
   useMutation,
@@ -103,6 +104,16 @@ export function usePullRequestDetail(
 ) {
   const queryClient = useQueryClient();
   const queryKey = queryKeys.prDetail(repoPath ?? "", login ?? "", number ?? -1);
+  // The files belong to a head commit that isn't part of the key: a change check may refetch
+  // before the new sha has reached this hook, so refetch once it has.
+  const seenHead = useRef(headSha);
+  useEffect(() => {
+    if (seenHead.current === headSha) return;
+    seenHead.current = headSha;
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.prDetail(repoPath ?? "", login ?? "", number ?? -1),
+    });
+  }, [headSha, repoPath, login, number, queryClient]);
   return useQuery({
     queryKey,
     queryFn: async (): Promise<PullRequestDetail> => {

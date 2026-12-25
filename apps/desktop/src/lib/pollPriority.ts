@@ -10,17 +10,19 @@ export function isBackgroundFetch(queryKey: QueryKey): boolean {
   return marked.has(hashKey(queryKey));
 }
 
-/** Refetches a mounted query as a background poll. A fetch already in flight is left alone. */
+/** Refetches a mounted query as a background poll. A fetch already in flight is left alone,
+ * unless `replace` says it started before a change that must be picked up. */
 export async function refetchInBackground(
   queryClient: QueryClient,
   queryKey: QueryKey,
+  replace = false,
 ): Promise<void> {
   const hash = hashKey(queryKey);
   marked.add(hash);
   try {
     await queryClient.refetchQueries(
       { queryKey, exact: true, type: "active" },
-      { cancelRefetch: false },
+      { cancelRefetch: replace },
     );
   } finally {
     marked.delete(hash);

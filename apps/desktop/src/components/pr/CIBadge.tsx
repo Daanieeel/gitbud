@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { CheckCircle2Icon, CircleDashedIcon, XCircleIcon } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useCheckRuns } from "@/hooks/queries/useCheckRuns";
+import { api } from "@/lib/tauri";
+import { ciSummary, type CiSummary } from "@/lib/prFingerprint";
+import { fingerprintKey, usePrFingerprintStore } from "@/store/usePrFingerprintStore";
 import { useNetworkStore } from "@/store/useNetworkStore";
 import { CheckRunsRefresh } from "./CheckRunsRefresh";
 import type { CheckRun } from "@/lib/types";
@@ -14,9 +18,12 @@ interface CIBadgeProps {
   /** From prPollIntervalMs — null (the default) means don't auto-poll this badge at all, just
    * show whatever's cached and let the manual refresh button do the rest. */
   pollIntervalMs?: number | null;
+  /** Set for an open PR that is only a list row: the badge then shows the fingerprint's CI
+   * summary and requests the check runs only once it is opened. */
+  summaryOfPr?: number;
 }
 
-export type Overall = "passing" | "failing" | "pending" | "none";
+export type Overall = CiSummary;
 
 export function overallFrom(runs: CheckRun[]): Overall {
   if (runs.length === 0) return "none";
@@ -80,19 +87,36 @@ const OVERALL_COLOR = {
   none: "text-accent-yellow",
 } satisfies Record<Overall, string>;
 
-export function CIBadge({ repoPath, login, sha, pollIntervalMs = null }: CIBadgeProps) {
-  const {
-    data: runs = null,
-    refetch,
-    isFetching,
-    dataUpdatedAt,
-    pollMs,
-  } = useCheckRuns(repoPath, login, sha, pollIntervalMs);
+export function CIBadge({
+  repoPath,
+  login,
+  sha,
+  pollIntervalMs = null,
+  summaryOfPr,
+}: CIBadgeProps) {
   const [open, setOpen] = useState(false);
+  const key = fingerprintKey(repoPath, login);
+  const fingerprint = usePrFingerprintStore((s) =>
+    s.byRepo[key]?.prs.find((pr) => pr.number === summaryOfPr && pr.head_sha === sha),
+  );
+  const failed = usePrFingerprintStore((s) => s.failed[key] ?? false);
+  // Without a summary to show (not a list row, or the fingerprint query fails) fetch the runs.
+  const fetches = summaryOfPr === undefined || failed || open;
+  const query = useCheckRuns(repoPath, login, sha, pollIntervalMs, fetches);
+  const { refetch, isFetching, dataUpdatedAt, pollMs } = query;
+  // Until the first fingerprint arrives (or offline), rows show what was cached last time.
+  const { data: cached = null } = useQuery({
+    queryKey: ["check-runs-cached", repoPath, login, sha],
+    queryFn: () => api.getCachedCheckRuns(repoPath, sha),
+    enabled: !fetches && !fingerprint,
+  });
   const offline = useNetworkStore((s) => s.offline);
 
-  if (runs === null || runs.length === 0) return null;
-  const overall = overallFrom(runs);
+  const runs = fetches ? (query.data ?? null) : cached;
+  const summary = fingerprint ? ciSummary(fingerprint.ci_state) : null;
+  const known = runs && runs.length > 0 ? overallFrom(runs) : null;
+  const overall = (fetches ? (known ?? summary) : (summary ?? known)) ?? "none";
+  if (overall === "none") return null;
 
   const Icon = OVERALL_ICON[overall];
   // CI conclusions can flip fast on remote (a rerun, a force-push retriggering checks), so an
@@ -121,7 +145,8 @@ export function CIBadge({ repoPath, login, sha, pollIntervalMs = null }: CIBadge
               pollIntervalMs={pollMs}
             />
           </div>
-          {runs.map((run) => (
+          {runs === null && <p className="px-2 py-1.5 text-xs text-muted-foreground">Loading…</p>}
+          {runs?.map((run) => (
             <a
               key={`${run.name} ${run.html_url}`}
               // A legacy commit status may come without a details page.

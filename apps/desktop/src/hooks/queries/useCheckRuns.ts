@@ -14,7 +14,6 @@ import { checkRunsPollMs } from "@/lib/pollInterval";
 const CHECK_RUNS_STALE_MS = 20_000;
 
 export const SELECTED_PR_POLL_MS = 10_000;
-export const BACKGROUND_PR_POLL_MS = 60_000;
 
 /** Whether the Pull Requests tab is the active tab — CI polling only ever runs there; switching
  * to Changes/History stops it. */
@@ -22,17 +21,17 @@ export function useIsPrTabActive(): boolean {
   return useRepoStore((s) => s.activeTab === "pulls");
 }
 
-/** The caller's base interval: 10s for the PR currently open in PRDetail or the merge dialog,
- * 60s for any other open PR. Each query hook slows down from there depending on its data (see
- * `pollInterval.ts`). `null` means don't poll at all — the PR tab isn't active, or the PR isn't open (a
- * merged/closed PR's checks are done; nothing left to watch). */
+/** The base interval of the PR currently open in PRDetail or the merge dialog. Each query hook
+ * slows down from there depending on its data (see `pollInterval.ts`). `null` means don't poll:
+ * the PR tab isn't active, the PR isn't open (nothing left to watch), or it is only a row in the
+ * list, where the fingerprint check covers it (see `refreshOpenPulls`). */
 export function prPollIntervalMs(
   pr: Pick<PullRequest, "state" | "merged">,
   isPrTabActive: boolean,
   isSelected: boolean,
 ): number | null {
-  if (!isPrTabActive || pr.state !== "open" || pr.merged) return null;
-  return isSelected ? SELECTED_PR_POLL_MS : BACKGROUND_PR_POLL_MS;
+  if (!isPrTabActive || !isSelected || pr.state !== "open" || pr.merged) return null;
+  return SELECTED_PR_POLL_MS;
 }
 
 export function useCheckRuns(
@@ -40,6 +39,7 @@ export function useCheckRuns(
   login: string | null,
   sha: string | null,
   pollIntervalMs: number | null,
+  enabled = true,
 ) {
   const queryClient = useQueryClient();
   const queryKey = queryKeys.checkRuns(repoPath ?? "", login ?? "", sha ?? "");
@@ -76,7 +76,7 @@ export function useCheckRuns(
         throw err;
       }
     },
-    enabled: !!repoPath && !!login && !!sha,
+    enabled: enabled && !!repoPath && !!login && !!sha,
     staleTime: CHECK_RUNS_STALE_MS,
   });
   const pollMs =

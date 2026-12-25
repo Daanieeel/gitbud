@@ -30,6 +30,7 @@ import type {
   Project,
   LfsFileInfo,
   PollResult,
+  PrFingerprints,
   PullRequest,
   PullRequestCommit,
   PullRequestFile,
@@ -723,6 +724,8 @@ export const api = {
       side,
       body,
     }),
+  githubPrFingerprints: (repoPath: string, login: string, background?: boolean) =>
+    invoke<PrFingerprints>("github_pr_fingerprints", { repoPath, login, background }),
   githubListCheckRuns: (repoPath: string, login: string, sha: string, background?: boolean) =>
     invoke<CheckRun[]>("github_list_check_runs", { repoPath, login, sha, background }),
   githubGetCommitVerification: (repoPath: string, login: string, sha: string) =>

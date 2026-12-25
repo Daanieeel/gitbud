@@ -1396,6 +1396,20 @@ async fn github_list_pull_requests(
 }
 
 #[tauri::command]
+async fn github_pr_fingerprints(
+    repo_path: String,
+    login: String,
+    background: Option<bool>,
+) -> Result<github::fingerprint::PrFingerprints, String> {
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    github::quota::with_priority(
+        background,
+        github::fingerprint::list_pr_fingerprints(&host, &token, &owner, &repo),
+    )
+    .await
+}
+
+#[tauri::command]
 async fn get_cached_pull_requests(
     repo_path: String,
     state: String,
@@ -3095,6 +3109,7 @@ pub fn run() {
             github_create_review_comment,
             github_reply_to_review_comment,
             github_list_check_runs,
+            github_pr_fingerprints,
             get_cached_check_runs,
             cache_avatar,
             get_cached_avatar,
