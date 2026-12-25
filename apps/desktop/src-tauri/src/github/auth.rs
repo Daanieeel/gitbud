@@ -1,3 +1,4 @@
+use super::token_cache::TokenCache;
 use crate::process_ext::NoWindowExt;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -100,7 +101,9 @@ pub fn set_host(host: &str) -> Result<(), String> {
         .trim()
         .trim_start_matches("https://")
         .trim_start_matches("http://");
-    fs::write(host_file()?, trimmed).map_err(|e| e.to_string())
+    fs::write(host_file()?, trimmed).map_err(|e| e.to_string())?;
+    TokenCache::global().clear();
+    Ok(())
 }
 
 /// REST API base for a GitHub host: api.github.com for github.com itself, or
@@ -141,27 +144,44 @@ fn save_accounts(accounts: &[Account]) -> Result<(), String> {
     fs::write(accounts_file()?, contents).map_err(|e| e.to_string())
 }
 
-pub fn get_token(login: &str) -> Result<String, String> {
+fn read_keychain(login: &str) -> Result<String, String> {
     keyring::Entry::new(KEYRING_SERVICE, login)
         .and_then(|entry| entry.get_password())
-        .map_err(|_| format!("GitHub sign-in for {login} is no longer available (its token is missing from the system keychain) — please sign in again."))
+        .map_err(|_| format!("GitHub sign-in for {login} is no longer available (its token is missing from the system keychain), please sign in again."))
+}
+
+/// The account's token, from memory after the first keychain read of the session. Blocking on
+/// that first read, so async code must use `get_token_async`.
+pub fn get_token(login: &str) -> Result<String, String> {
+    TokenCache::global()
+        .get_with(login, || read_keychain(login))
+        .map(|secret| secret.expose().to_string())
+}
+
+/// `get_token` that never blocks an async worker: a cache hit returns directly, a miss reads the
+/// keychain (which may open an OS prompt) on the blocking pool.
+pub async fn get_token_async(login: &str) -> Result<String, String> {
+    if let Some(cached) = TokenCache::global().peek(login) {
+        return cached.map(|secret| secret.expose().to_string());
+    }
+    let login = login.to_string();
+    tauri::async_runtime::spawn_blocking(move || get_token(&login))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Cheap existence check for `get_token`, used to prune accounts whose keychain entry has
 /// gone missing (e.g. removed via Keychain Access, or restored from a backup on another
 /// machine) before they can surface a confusing error in the UI.
 pub fn has_token(login: &str) -> bool {
-    let res = keyring::Entry::new(KEYRING_SERVICE, login).and_then(|entry| entry.get_password());
-    if let Err(e) = &res {
-        println!("has_token error for {}: {:?}", login, e);
-    }
-    res.is_ok()
+    get_token(login).is_ok()
 }
 
 pub fn remove_account(login: &str) -> Result<Vec<Account>, String> {
     if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, login) {
         let _ = entry.delete_credential();
     }
+    TokenCache::global().forget(login);
     let mut accounts = list_accounts()?;
     accounts.retain(|a| a.login != login);
     save_accounts(&accounts)?;
@@ -199,6 +219,7 @@ fn save_account(account: Account, token: &str) -> Result<Vec<Account>, String> {
     keyring::Entry::new(KEYRING_SERVICE, &account.login)
         .and_then(|entry| entry.set_password(token))
         .map_err(|e| format!("could not store token in OS keychain: {e}"))?;
+    TokenCache::global().put(&account.login, token);
 
     let mut accounts = list_accounts()?;
     accounts.retain(|a| a.login != account.login);
@@ -219,6 +240,8 @@ async fn complete_login(host: &str, token: &str) -> Result<Account, String> {
         .header("User-Agent", USER_AGENT)
         .send()
         .await
+        .map_err(|e| e.to_string())?
+        .error_for_status()
         .map_err(|e| e.to_string())?
         .json::<GitHubUserResponse>()
         .await
