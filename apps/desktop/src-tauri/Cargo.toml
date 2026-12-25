@@ -38,7 +38,8 @@ keyring = { version = "3", features = [
   "linux-native-sync-persistent",
 ] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-tokio = { version = "1", features = ["time"] }
+http = "1"
+tokio = { version = "1", features = ["rt", "sync", "time"] }
 tauri-plugin-notification = "2.3.3"
 tauri-plugin-updater = "2.10.1"
 tauri-plugin-process = "2.3.1"
@@ -48,3 +49,5 @@ r2d2 = "0.8"
 r2d2_sqlite = "0.25"
 trash = "5"
 
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util", "net"] }

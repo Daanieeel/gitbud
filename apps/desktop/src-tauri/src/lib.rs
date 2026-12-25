@@ -29,7 +29,7 @@ mod worktrees;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use std::collections::HashMap;
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Default)]
 pub struct AppState {
@@ -2657,6 +2657,10 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(|_app| {
+            let handle = _app.handle().clone();
+            github::events::set_notifier(move |event, payload| {
+                let _ = handle.emit(event, payload);
+            });
             #[cfg(target_os = "macos")]
             {
                 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -2793,20 +2797,17 @@ pub fn run() {
 
                 _app.set_menu(menu)?;
 
-                _app.on_menu_event(move |app_handle, event| {
-                    use tauri::Emitter;
-                    match event.id.as_ref() {
-                        "settings" | "add_repo" | "fetch" | "pull" | "push" | "branch_switcher"
-                        | "create_pr" => {
-                            let _ = app_handle.emit("menu-event", event.id.as_ref());
-                        }
-                        "close_window" => {
-                            if let Some(window) = app_handle.get_webview_window("main") {
-                                let _ = window.close();
-                            }
-                        }
-                        _ => {}
+                _app.on_menu_event(move |app_handle, event| match event.id.as_ref() {
+                    "settings" | "add_repo" | "fetch" | "pull" | "push" | "branch_switcher"
+                    | "create_pr" => {
+                        let _ = app_handle.emit("menu-event", event.id.as_ref());
                     }
+                    "close_window" => {
+                        if let Some(window) = app_handle.get_webview_window("main") {
+                            let _ = window.close();
+                        }
+                    }
+                    _ => {}
                 });
             }
             Ok(())

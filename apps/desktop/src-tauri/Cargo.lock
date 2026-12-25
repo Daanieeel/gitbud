@@ -1467,6 +1467,7 @@ dependencies = [
  "chrono",
  "dirs 5.0.1",
  "git2",
+ "http",
  "keyring",
  "notify",
  "r2d2",

@@ -1,3 +1,4 @@
+use super::client;
 use super::token_cache::TokenCache;
 use crate::process_ext::NoWindowExt;
 use serde::{Deserialize, Serialize};
@@ -228,16 +229,12 @@ fn save_account(account: Account, token: &str) -> Result<Vec<Account>, String> {
     Ok(accounts)
 }
 
-const USER_AGENT: &str = "GitBud";
-
 /// Fetches the account for a token and persists it (keychain + accounts.json). Shared by
 /// both the device-flow success path and `gh` CLI token detection.
 async fn complete_login(host: &str, token: &str) -> Result<Account, String> {
-    let client = reqwest::Client::new();
-    let user = client
+    let user = client::http()
         .get(format!("{}/user", api_base(host)))
         .header("Authorization", format!("Bearer {token}"))
-        .header("User-Agent", USER_AGENT)
         .send()
         .await
         .map_err(|e| e.to_string())?
@@ -284,11 +281,9 @@ pub async fn detect_gh_cli() -> Result<Option<Account>, String> {
 }
 
 pub async fn start_device_flow(host: &str, client_id: &str) -> Result<DeviceCodeResponse, String> {
-    let client = reqwest::Client::new();
-    let res = client
+    let res = client::http()
         .post(format!("{}/login/device/code", web_base(host)))
         .header("Accept", "application/json")
-        .header("User-Agent", USER_AGENT)
         .form(&[
             ("client_id", client_id),
             ("scope", "repo read:public_key read:gpg_key"),
@@ -330,11 +325,9 @@ pub async fn poll_device_flow(
     client_id: &str,
     device_code: &str,
 ) -> Result<PollResult, String> {
-    let client = reqwest::Client::new();
-    let res = client
+    let res = client::http()
         .post(format!("{}/login/oauth/access_token", web_base(host)))
         .header("Accept", "application/json")
-        .header("User-Agent", USER_AGENT)
         .form(&[
             ("client_id", client_id),
             ("device_code", device_code),
