@@ -13,7 +13,7 @@
     },
     "apps/desktop": {
       "name": "@gitbud/desktop",
-      "version": "0.5.3",
+      "version": "1.0.0",
       "dependencies": {
         "@gitbud/markdown": "workspace:*",
         "@gitbud/ui": "workspace:*",
