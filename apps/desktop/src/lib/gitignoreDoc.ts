@@ -128,12 +128,8 @@ function insert(text: string, at: number, bodies: string[]): string {
   return fromLines(lines);
 }
 
-export function addRule(text: string, input: RuleInput, comment = ""): string {
-  const bodies = comment.trim() ? [`# ${comment.trim()}`, ruleBody(input)] : [ruleBody(input)];
-  const lines = toLines(text);
-  // A commented rule starts its own group.
-  if (bodies.length > 1 && lines.length > 0 && lines.at(-1)?.body !== "") bodies.unshift("");
-  return insert(text, lines.length, bodies);
+export function addRule(text: string, input: RuleInput): string {
+  return insert(text, toLines(text).length, [ruleBody(input)]);
 }
 
 /** Appends a block such as a template, separated by a blank line. */

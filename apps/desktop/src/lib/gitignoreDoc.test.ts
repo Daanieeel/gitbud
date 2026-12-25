@@ -50,7 +50,7 @@ describe("edits", () => {
     expect(addRule(text, { pattern: "x", negated: true })).toBe(`${text}\r\n!x`);
     expect(addRule("a\n", { pattern: "b", negated: false })).toBe("a\nb\n");
     expect(addRule("", { pattern: "#b", negated: false })).toBe("\\#b\n");
-    expect(addRule("a\n", { pattern: "b", negated: false }, "why")).toBe("a\n\n# why\nb\n");
+    expect(addRule("a\n", { pattern: "!b", negated: false })).toBe("a\n!b\n");
     expect(appendBlock("a", "# T\nb\n")).toBe("a\n\n# T\nb\n");
   });
 

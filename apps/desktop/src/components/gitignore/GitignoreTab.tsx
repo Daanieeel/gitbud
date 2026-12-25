@@ -32,6 +32,7 @@ import type { GitignoreFile } from "@/lib/types";
 import { useGitignoreStore } from "@/store/useGitignoreStore";
 import { useRepoStore } from "@/store/useRepoStore";
 import { AddRuleForm } from "./AddRuleForm";
+import { AddTemplates } from "./AddTemplates";
 import { PathTester } from "./PathTester";
 import { RawEditor } from "./RawEditor";
 import { RuleRow } from "./RuleRow";
@@ -100,12 +101,12 @@ function Rules({ repoPath, file }: { repoPath: string; file: GitignoreFile }) {
 
   return (
     <div className="min-h-0 flex-1 overflow-auto">
-      <div className="flex flex-col gap-3 border-b border-border p-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
         <AddRuleForm
           busy={busy}
-          onAdd={(rule, comment) => change(addRule(file.text, rule, comment))}
-          onAddTemplates={(block) => change(appendBlock(file.text, block))}
+          onAdd={(pattern) => change(addRule(file.text, { pattern, negated: false }))}
         />
+        <AddTemplates busy={busy} onAdd={(block) => change(appendBlock(file.text, block))} />
         <PathTester repoPath={repoPath} />
       </div>
       {!file.exists && (

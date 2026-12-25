@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { LogoMultiSelect, type LogoMultiSelectGroup } from "@gitbud/ui/logo-multi-select";
 import { GITIGNORE_TEMPLATES, type GitignoreCategory } from "@/lib/gitignore-templates";
 
@@ -16,24 +17,23 @@ const GROUPS: LogoMultiSelectGroup[] = CATEGORY_ORDER.map((category) => ({
     .map((t) => ({ value: t.id, label: t.label, icon: t.icon })),
 }));
 
-interface GitignorePickerProps {
-  selected: string[];
-  onChange: (selected: string[]) => void;
-  className?: string;
-}
+type GitignorePickerProps = Pick<
+  ComponentProps<typeof LogoMultiSelect>,
+  "selected" | "onChange" | "className" | "placeholder" | "confirm"
+>;
 
 /** Thin wrapper pre-wiring the generic LogoMultiSelect primitive to the gitignore template
- * catalog. Centralized here (rather than inline in the create-repo dialog) so the planned
- * in-app ".gitignore" tab can reuse the exact same picker and data later. */
-export function GitignorePicker({ selected, onChange, className }: GitignorePickerProps) {
+ * catalog. Shared by the create-repo dialog and the .gitignore tab. */
+export function GitignorePicker({
+  placeholder = ".gitignore templates",
+  ...props
+}: GitignorePickerProps) {
   return (
     <LogoMultiSelect
       groups={GROUPS}
-      selected={selected}
-      onChange={onChange}
-      placeholder=".gitignore templates"
+      placeholder={placeholder}
       searchPlaceholder="Search templates…"
-      className={className}
+      {...props}
     />
   );
 }
