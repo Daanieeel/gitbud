@@ -199,6 +199,7 @@ export const api = {
   updateAllSubmodules: (repoPath: string) => invoke<void>("update_all_submodules", { repoPath }),
 
   loadRepos: () => invoke<RepoEntry[]>("load_repos"),
+  syncRepo: (path: string) => invoke<RepoEntry[] | null>("sync_repo", { path }),
   addRepo: (path: string) => invoke<RepoEntry[]>("add_repo", { path }),
   removeRepo: (path: string) => invoke<RepoEntry[]>("remove_repo", { path }),
   moveRepoToTrash: (repoPath: string) => invoke<void>("move_repo_to_trash", { repoPath }),

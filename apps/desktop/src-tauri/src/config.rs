@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RepoEntry {
@@ -26,6 +27,17 @@ pub struct RepoEntry {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct RepoConfig {
     repos: Vec<RepoEntry>,
+}
+
+/// Held across every read-modify-write of `repos.json`. Commands run on separate blocking threads,
+/// and `sync_repos` can fire at any moment (a repo changing on disk), so without this it could
+/// write a stale list back over a reorder or a new section.
+static WRITE_LOCK: Mutex<()> = Mutex::new(());
+
+fn write_lock() -> MutexGuard<'static, ()> {
+    WRITE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 fn config_dir() -> Result<PathBuf, String> {
@@ -81,7 +93,10 @@ fn save_repos(repos: &[RepoEntry]) -> Result<(), String> {
         repos: repos.to_vec(),
     };
     let contents = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    fs::write(&file, contents).map_err(|e| e.to_string())
+    // Written aside and renamed so a concurrent reader never sees half a file.
+    let temp = file.with_extension("json.tmp");
+    fs::write(&temp, contents).map_err(|e| e.to_string())?;
+    fs::rename(&temp, &file).map_err(|e| e.to_string())
 }
 
 /// Strips a leading "user@" and trailing ":port" from a host token, e.g.
@@ -174,7 +189,42 @@ fn group_from_remote(repo_path: &str) -> String {
         .unwrap_or_else(|| "Local".to_string())
 }
 
+/// Re-reads what each entry derives from its repository, so the sidebar follows the `origin`
+/// remote however it was changed (publish, a terminal, another tool). Path, name, order, sections
+/// and identity are left alone, and a repo that can't be opened right now keeps what it had.
+/// `only` limits the work to one path. Returns whether anything changed.
+fn refresh_entries(repos: &mut [RepoEntry], only: Option<&str>) -> bool {
+    let mut changed = false;
+    for entry in repos
+        .iter_mut()
+        .filter(|r| only.is_none_or(|path| r.path == path))
+    {
+        if Repository::open(&entry.path).is_err() {
+            continue;
+        }
+        let group = group_from_remote(&entry.path);
+        if entry.group != group {
+            entry.group = group;
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// `load_repos` plus `refresh_entries`, saving only when something moved. The flag says whether
+/// it did.
+pub fn sync_repos(only: Option<&str>) -> Result<(Vec<RepoEntry>, bool), String> {
+    let _guard = write_lock();
+    let mut repos = load_repos()?;
+    let changed = refresh_entries(&mut repos, only);
+    if changed {
+        save_repos(&repos)?;
+    }
+    Ok((repos, changed))
+}
+
 pub fn add_repo(path: &str) -> Result<Vec<RepoEntry>, String> {
+    let _guard = write_lock();
     let canonical = std::fs::canonicalize(path)
         .map_err(|e| e.to_string())?
         .to_string_lossy()
@@ -205,6 +255,7 @@ pub fn add_repo(path: &str) -> Result<Vec<RepoEntry>, String> {
 }
 
 pub fn remove_repo(path: &str) -> Result<Vec<RepoEntry>, String> {
+    let _guard = write_lock();
     let mut repos = load_repos()?;
     repos.retain(|r| r.path != path);
     save_repos(&repos)?;
@@ -212,6 +263,7 @@ pub fn remove_repo(path: &str) -> Result<Vec<RepoEntry>, String> {
 }
 
 pub fn add_repo_section(path: &str, section: &str) -> Result<Vec<RepoEntry>, String> {
+    let _guard = write_lock();
     let section = section.trim();
     let mut repos = load_repos()?;
     if let Some(entry) = repos.iter_mut().find(|r| r.path == path) {
@@ -224,6 +276,7 @@ pub fn add_repo_section(path: &str, section: &str) -> Result<Vec<RepoEntry>, Str
 }
 
 pub fn remove_repo_section(path: &str, section: &str) -> Result<Vec<RepoEntry>, String> {
+    let _guard = write_lock();
     let mut repos = load_repos()?;
     if let Some(entry) = repos.iter_mut().find(|r| r.path == path) {
         entry.sections.retain(|s| s != section);
@@ -235,6 +288,7 @@ pub fn remove_repo_section(path: &str, section: &str) -> Result<Vec<RepoEntry>, 
 /// Unpins every repo from `section` — the section itself has no identity beyond the repos
 /// that reference it, so "removing" it just means no repo references it any more.
 pub fn remove_section(section: &str) -> Result<Vec<RepoEntry>, String> {
+    let _guard = write_lock();
     let mut repos = load_repos()?;
     for entry in repos.iter_mut() {
         entry.sections.retain(|s| s != section);
@@ -244,6 +298,7 @@ pub fn remove_section(section: &str) -> Result<Vec<RepoEntry>, String> {
 }
 
 pub fn rename_section(old: &str, new: &str) -> Result<Vec<RepoEntry>, String> {
+    let _guard = write_lock();
     let new = new.trim();
     if new.is_empty() || new == old {
         return load_repos();
@@ -265,6 +320,7 @@ pub fn set_repo_identity(
     path: &str,
     identity_id: Option<String>,
 ) -> Result<Vec<RepoEntry>, String> {
+    let _guard = write_lock();
     let mut repos = load_repos()?;
     if let Some(entry) = repos.iter_mut().find(|r| r.path == path) {
         entry.identity_id = identity_id.filter(|s| !s.trim().is_empty());
@@ -277,6 +333,7 @@ pub fn set_repo_identity(
 /// the sidebar. Repos not mentioned in `order` (shouldn't normally happen) keep their
 /// relative order and are appended at the end.
 pub fn set_repo_order(order: &[String]) -> Result<Vec<RepoEntry>, String> {
+    let _guard = write_lock();
     let repos = load_repos()?;
     let mut by_path: HashMap<String, RepoEntry> =
         repos.into_iter().map(|r| (r.path.clone(), r)).collect();
@@ -294,6 +351,7 @@ pub fn set_repo_order(order: &[String]) -> Result<Vec<RepoEntry>, String> {
 }
 
 pub fn touch_last_fetched(path: &str, timestamp: i64) -> Result<Vec<RepoEntry>, String> {
+    let _guard = write_lock();
     let mut repos = load_repos()?;
     if let Some(entry) = repos.iter_mut().find(|r| r.path == path) {
         entry.last_fetched = Some(timestamp);
@@ -455,6 +513,48 @@ mod tests {
     fn parse_owner_repo_rejects_garbage() {
         assert_eq!(parse_owner_repo(""), None);
         assert_eq!(parse_owner_repo("not-a-url"), None);
+    }
+
+    fn entry(path: &str, group: &str) -> RepoEntry {
+        RepoEntry {
+            path: path.to_string(),
+            name: "repo".to_string(),
+            group: group.to_string(),
+            last_fetched: Some(1),
+            sections: vec!["Work".to_string()],
+            identity_id: Some("ssh:1".to_string()),
+        }
+    }
+
+    #[test]
+    fn refresh_entries_follows_the_origin_remote() {
+        let dir = std::env::temp_dir().join(format!("gitbud-refresh-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let repo = Repository::init(&dir).unwrap();
+        let path = dir.to_string_lossy().to_string();
+        let mut repos = vec![entry(&path, "Local")];
+
+        assert!(!refresh_entries(&mut repos, None));
+
+        repo.remote("origin", "git@github.com:acme/repo.git")
+            .unwrap();
+        assert!(!refresh_entries(&mut repos, Some("/some/other/repo")));
+        assert!(refresh_entries(&mut repos, Some(&path)));
+        assert_eq!(repos[0].group, "acme");
+        assert_eq!(repos[0].sections, vec!["Work".to_string()]);
+        assert_eq!(repos[0].identity_id.as_deref(), Some("ssh:1"));
+
+        repo.remote_delete("origin").unwrap();
+        assert!(refresh_entries(&mut repos, None));
+        assert_eq!(repos[0].group, "Local");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn refresh_entries_keeps_the_group_of_a_missing_repo() {
+        let mut repos = vec![entry("/definitely/not/here", "acme")];
+        assert!(!refresh_entries(&mut repos, None));
+        assert_eq!(repos[0].group, "acme");
     }
 
     #[test]

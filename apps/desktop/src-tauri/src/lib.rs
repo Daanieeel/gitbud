@@ -590,9 +590,19 @@ async fn blame_file(repo_path: String, path: String) -> Result<Vec<blame::BlameL
 
 #[tauri::command]
 async fn load_repos() -> Result<Vec<config::RepoEntry>, String> {
-    tauri::async_runtime::spawn_blocking(config::load_repos)
+    tauri::async_runtime::spawn_blocking(|| config::sync_repos(None).map(|(repos, _)| repos))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// The repo list if `path`'s entry changed since it was stored, `None` otherwise.
+#[tauri::command]
+async fn sync_repo(path: String) -> Result<Option<Vec<config::RepoEntry>>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        config::sync_repos(Some(&path)).map(|(repos, changed)| changed.then_some(repos))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -2897,6 +2907,7 @@ pub fn run() {
             update_submodule,
             update_all_submodules,
             load_repos,
+            sync_repo,
             add_repo,
             remove_repo,
             move_repo_to_trash,

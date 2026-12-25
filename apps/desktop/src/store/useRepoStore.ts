@@ -34,6 +34,8 @@ interface RepoState {
 
   initGlobalListeners: () => Promise<void>;
   loadRepos: () => Promise<void>;
+  /** Re-derives one repo's entry (sidebar group) after its remotes may have changed. */
+  syncRepo: (path: string) => Promise<void>;
   selectRepo: (path: string) => Promise<void>;
   setActiveTab: (tab: "changes" | "history" | "pulls" | "issues") => void;
 
@@ -116,7 +118,9 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     if (get().globalListenersReady) return;
     set({ globalListenersReady: true });
     await listen<string>("repo-changed", (event) => {
-      if (event.payload === get().selectedRepo) invalidateRepo(event.payload);
+      if (event.payload !== get().selectedRepo) return;
+      invalidateRepo(event.payload);
+      void get().syncRepo(event.payload);
     });
   },
 
@@ -128,6 +132,11 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       const last = lastPath ? repos.find((r) => r.path === lastPath) : undefined;
       await get().selectRepo((last ?? repos[0]).path);
     }
+  },
+
+  syncRepo: async (path) => {
+    const repos = await api.syncRepo(path).catch(() => null);
+    if (repos) set({ repos });
   },
 
   selectRepo: async (path) => {
@@ -144,6 +153,8 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     });
 
     await api.startWatch(path).catch(() => {});
+    // Picks up remote changes made while this repo wasn't being watched.
+    void get().syncRepo(path);
     await prefetchRepo(path);
   },
 
