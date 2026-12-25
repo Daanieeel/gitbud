@@ -1,125 +1,165 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 /* Explicit source: Tailwind's automatic content detection skips `node_modules`, and this
  * package is consumed by other workspaces via a `node_modules` symlink, so its own component
  * class usage would otherwise be missed. */
 @source "./components";
+@source "./classes.ts";
 /* Same reasoning for `@gitbud/markdown` — it's this stylesheet's own consumer too (the editor
  * uses `proseClassName` from this package), also symlinked via `node_modules`, so its class
  * usage needs its own explicit source. */
 @source "../../markdown/src";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* A disabled control never lights up on hover. `:where` keeps the specificity where it was. */
+@custom-variant hover {
+  &:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hover {
+    @media (hover: hover) {
+      @slot;
+    }
+  }
+}
 
+/* The focus look: a full-strength edge, then a faint, wider halo. The shadows are layered
+   into the element's own (`--tw-shadow`), so a focused field keeps its raised look. */
+@utility focus-ring {
+  &:focus-visible {
+    border-color: var(--ring);
+    --tw-ring-shadow:
+      0 0 0 1px var(--ring), 0 0 0 4px color-mix(in oklab, var(--ring) 25%, transparent);
+    box-shadow:
+      var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
+      var(--tw-ring-shadow), var(--tw-shadow);
+  }
+}
+
+/* The same, for a box that holds the focused thing (a field inside a framed row). */
+@utility focus-ring-within {
+  &:focus-within {
+    border-color: var(--ring);
+    --tw-ring-shadow:
+      0 0 0 1px var(--ring), 0 0 0 4px color-mix(in oklab, var(--ring) 25%, transparent);
+    box-shadow:
+      var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
+      var(--tw-ring-shadow), var(--tw-shadow);
+  }
+}
+
+@import "./theme.css";
+
+/* A modal makes Radix set `pointer-events: none` on the body, which every element inherits, so
+   each open and close restyled the whole page. A modal with an overlay (`useModalOverlay`) marks
+   the document, and the overlay stops the pointer from reaching the page instead. */
+html[data-modal-overlay] body {
+  pointer-events: auto !important;
+}
+
+/* Diff tints, GitBud's own addition to the shared tokens. */
 :root {
-  /* Page bg is a soft neutral (same tone as --muted) so raised --card surfaces (dialogs,
-     popovers, the toolbar, the sidebar) actually read as elevated instead of blending in. */
-  --background: #f2f2f2;
-  --foreground: #0a0a0a;
-  --card: #ffffff;
-  --card-foreground: #0a0a0a;
-  /* Popovers/dropdowns/menus get the page's muted tone rather than the card's white, so they
-     read as a distinct floating layer instead of just "another white rectangle" on top of
-     the panes they open from. */
-  --popover: #f2f2f2;
-  --popover-foreground: #0a0a0a;
-  --primary: #0070f3;
-  --primary-foreground: #ffffff;
-  --secondary: #f2f2f2;
-  --secondary-foreground: #0a0a0a;
-  --muted: #f2f2f2;
-  --muted-foreground: #666666;
-  --accent: #ececec;
-  --accent-foreground: #0a0a0a;
-  --destructive: #d6336c;
-  --destructive-foreground: #ffffff;
-  --warning: #c2410c;
-  --warning-foreground: #ffffff;
-  --border: #e2e2e2;
-  --input: #d4d4d4;
-  --ring: #0070f3;
-  --radius: 0.625rem;
-
   --diff-add-bg: #e6f9ee;
   --diff-add-fg: #00873d;
   --diff-del-bg: #fde8ef;
   --diff-del-fg: #c72360;
 
-  --accent-blue: #0070f3;
-  --accent-green: #00873d;
-  --accent-pink: #d6336c;
-  --accent-purple: #9147d6;
-  --accent-yellow: #ab7a00;
+  @variant dark {
+    --diff-add-bg: #052e18;
+    --diff-add-fg: #00cb50;
+    --diff-del-bg: #3a0a1e;
+    --diff-del-fg: #ff4d8d;
+  }
 }
 
-.dark {
-  /* Card surfaces are a lighter charcoal than the page bg (same tone as --muted) so they
-     read as raised toward the light, mirroring the light theme's white-card-on-gray-page. */
-  --background: #000000;
-  --foreground: #eeeeee;
-  --card: #1a1a1a;
-  --card-foreground: #eeeeee;
-  --popover: #1a1a1a;
-  --popover-foreground: #eeeeee;
-  --primary: #0070f3;
-  --primary-foreground: #ffffff;
-  --secondary: #1a1a1a;
-  --secondary-foreground: #eeeeee;
-  --muted: #1a1a1a;
-  --muted-foreground: #a0a0a0;
-  --accent: #2a2a2a;
-  --accent-foreground: #eeeeee;
-  --destructive: #ff4d8d;
-  --destructive-foreground: #ffffff;
-  --warning: #fb923c;
-  --warning-foreground: #0a0a0a;
-  --border: #2a2a2a;
-  --input: #3a3a3a;
-  --ring: #0070f3;
+/* Elevation: one stack of shadows per layer, written once per theme. Light themes cast
+   soft shadows; dark ones can't, so they lean on a lit top edge (the inset highlight)
+   and a deeper drop shadow. Controls sit lowest, then cards, popovers and dialogs. */
+:root {
+  --elev-control: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --elev-card: 0 1px 2px 0 rgba(0, 0, 0, 0.04), 0 4px 8px -2px rgba(0, 0, 0, 0.06);
+  --elev-popover:
+    0 0 0 1px var(--border), 0 2px 4px -1px rgba(0, 0, 0, 0.06),
+    0 8px 20px -4px rgba(0, 0, 0, 0.12), 0 20px 40px -12px rgba(0, 0, 0, 0.1);
+  --elev-dialog:
+    0 0 0 1px var(--border), 0 4px 8px -2px rgba(0, 0, 0, 0.06),
+    0 16px 32px -8px rgba(0, 0, 0, 0.14), 0 40px 80px -20px rgba(0, 0, 0, 0.2);
+  /* The main button: a darker ring of its own blue, a lit top, a shaded base, and shadows that are
+     nearly black with a hint of blue. */
+  --elev-primary:
+    0 0 0 1px rgba(0, 60, 140, 0.55), inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 2px 0 rgba(0, 10, 30, 0.2), 0 1px 2px 0 rgba(0, 10, 30, 0.3),
+    0 4px 10px -3px rgba(0, 10, 30, 0.35);
+  /* How much of its own colour a solid button's ring keeps (the rest is black): faint on a
+     light page, where a dark ring looks like an outline. */
+  --solid-edge: 90%;
+  --scrim: rgba(10, 10, 10, 0.28);
+}
 
-  --diff-add-bg: #052e18;
-  --diff-add-fg: #00cb50;
-  --diff-del-bg: #3a0a1e;
-  --diff-del-fg: #ff4d8d;
-
-  --accent-blue: #47a8ff;
-  --accent-green: #00cb50;
-  --accent-pink: #ff4d8d;
-  --accent-purple: #c473fc;
-  --accent-yellow: #ffcc47;
+:root {
+  @variant dark {
+    --elev-control: inset 0 1px 0 0 rgba(255, 255, 255, 0.09), 0 1px 2px 0 rgba(0, 0, 0, 0.5);
+    --elev-card:
+      0 0 0 1px rgba(255, 255, 255, 0.03), inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
+      0 6px 14px -4px rgba(0, 0, 0, 0.6);
+    --elev-popover:
+      0 0 0 1px var(--border), inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
+      0 8px 20px -4px rgba(0, 0, 0, 0.55), 0 20px 44px -12px rgba(0, 0, 0, 0.5);
+    --elev-dialog:
+      0 0 0 1px var(--border), inset 0 1px 0 0 rgba(255, 255, 255, 0.07),
+      0 16px 32px -8px rgba(0, 0, 0, 0.6), 0 40px 90px -20px rgba(0, 0, 0, 0.6);
+    --elev-primary:
+      0 0 0 1px rgba(0, 40, 110, 0.9), inset 0 1px 0 0 rgba(255, 255, 255, 0.3),
+      inset 0 -1px 2px 0 rgba(0, 10, 30, 0.25), 0 1px 2px 0 rgba(0, 0, 0, 0.5),
+      0 4px 12px -3px rgba(0, 10, 30, 0.5);
+    --solid-edge: 70%;
+    --scrim: rgba(0, 0, 0, 0.6);
+  }
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-warning: var(--warning);
-  --color-warning-foreground: var(--warning-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-accent-blue: var(--accent-blue);
-  --color-accent-green: var(--accent-green);
-  --color-accent-pink: var(--accent-pink);
-  --color-accent-purple: var(--accent-purple);
-  --color-accent-yellow: var(--accent-yellow);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* Tailwind's own scale follows the elevations too, so every `shadow-sm` or `shadow-lg`
+     already in the app is lit and layered the same way in both themes. */
+  /* Tight corners: controls at 6px, popovers at 8px, panels and dialogs at 10px. `sm` is what
+     fits inside a popover, one border and padding in. */
+  --radius: 3px;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
+  --radius-3xl: 14px;
+  --shadow-xs: var(--elev-control);
+  --shadow-sm: var(--elev-control);
+  --shadow-md: var(--elev-card);
+  --shadow-lg: var(--elev-popover);
+  --shadow-xl: var(--elev-dialog);
+  --shadow-2xl: var(--elev-dialog);
+  --shadow-control: var(--elev-control);
+  --shadow-card: var(--elev-card);
+  --shadow-popover: var(--elev-popover);
+  --shadow-dialog: var(--elev-dialog);
+  --shadow-primary: var(--elev-primary);
+  /* A solid button: a ring of its own fill, darkened, a lit top, and shadows that are nearly
+     black with only a hint of the button's colour (a glow in the colour itself reads as a
+     smudge; a shade stays a shade). The variant
+     sets `--solid`, so this is written out here and resolved on the button itself. */
+  --shadow-solid:
+    0 0 0 1px color-mix(in oklab, var(--solid) var(--solid-edge), black),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 2px 0
+      color-mix(in oklab, color-mix(in oklab, var(--solid) 15%, black) 40%, transparent),
+    0 1px 2px 0 color-mix(in oklab, color-mix(in oklab, var(--solid) 15%, black) 60%, transparent),
+    0 4px 10px -3px
+      color-mix(in oklab, color-mix(in oklab, var(--solid) 15%, black) 55%, transparent);
+  --color-scrim: var(--scrim);
+}
+
+@theme inline {
+  /* Inter for all regular text, Inter Tight for headlines (`font-heading`). */
+  --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-heading:
+    "Inter Tight Variable", "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
 }
 
 @layer base {
@@ -134,7 +174,15 @@
   }
   body {
     @apply text-foreground bg-background;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: var(--font-sans);
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-heading);
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]) {
@@ -148,9 +196,11 @@
     user-select: none;
   }
   code:not(pre code) {
-    @apply bg-accent;
+    /* Translucent overlay rather than a flat token, so it always sits one step darker (light)
+       or lighter (dark) than whatever it's on: page, card, table cell or table header. */
+    background: color-mix(in oklab, var(--foreground) 8%, transparent);
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    border-radius: 0.25rem;
+    border-radius: 3px;
     padding: 0.1em 0.4em;
     font-size: 0.85em;
   }
@@ -312,7 +362,7 @@
    * the parent `li[data-checked]` is `items-start` so a multi-line item keeps the checkbox
    * pinned to line one instead of drifting toward the whole block's vertical center. */
   margin-top: 0.1875rem;
-  border-radius: 4px;
+  border-radius: 3px;
   border: 1px solid var(--input);
   box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   cursor: pointer;

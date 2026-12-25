@@ -25,6 +25,7 @@ import { CopyButton } from "@gitbud/ui/copy-button";
 import { GitHubMark, GitLabMark, BitbucketMark } from "@gitbud/ui/brand-logo";
 import { ProviderPicker } from "@gitbud/ui/provider-picker";
 import { api } from "@/lib/tauri";
+import { QuickInstallButton } from "./QuickInstallButton";
 import { isSinglePath } from "@/lib/dialogPaths";
 import { firstMatch } from "@/lib/utils";
 import {
@@ -181,13 +182,10 @@ export function SigningSetupDialog({
       setGpgKeys(await api.listGpgKeys());
     });
 
-  const installGpgViaBrew = () =>
-    runBusy("installGpg", async () => {
-      await api.installGpgViaBrew();
-      // A successful brew run doesn't necessarily mean gpg is now on PATH (e.g. it was already
-      // installed) — re-check for real instead of trusting the exit code alone.
-      setGpgAvailable(await api.hasGpg());
-    });
+  const onGpgInstalled = () => {
+    setGpgAvailable(true);
+    void api.listGpgKeys().then(setGpgKeys);
+  };
 
   async function runBusy(key: string, fn: () => Promise<void>) {
     setError(null);
@@ -370,31 +368,18 @@ export function SigningSetupDialog({
                       </span>
                     </div>
                     {!gpgAvailable && (
-                      <div className="flex shrink-0 gap-1.5">
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="h-6 px-2 text-xs"
-                          onClick={() => void openUrl("https://gnupg.org/download/")}
-                        >
-                          <SquareArrowOutUpRightIcon className="size-3.5" />
-                          Download
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="h-6 px-2 text-xs"
-                          disabled={busy}
-                          onClick={() => void installGpgViaBrew()}
-                        >
-                          <SparklesIcon
-                            className={cn("size-3.5", busyKey === "installGpg" && "animate-spin")}
-                          />
-                          {busyKey === "installGpg" ? "Installing…" : "Install with brew"}
-                        </Button>
-                      </div>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="h-6 shrink-0 px-2 text-xs"
+                        onClick={() => void openUrl("https://gnupg.org/download/")}
+                      >
+                        <SquareArrowOutUpRightIcon className="size-3.5" />
+                        Download
+                      </Button>
                     )}
                   </div>
+                  {!gpgAvailable && <QuickInstallButton tool="gpg" onInstalled={onGpgInstalled} />}
                   {error && <p className="text-destructive">{error}</p>}
                 </div>
               </div>
@@ -509,7 +494,7 @@ export function SigningSetupDialog({
                 <select
                   value={selectedGpgKey}
                   onChange={(e) => setSelectedGpgKey(e.target.value)}
-                  className="h-8 rounded-md border border-input bg-transparent px-2 text-sm"
+                  className="h-8 rounded-md border border-input bg-raised shadow-control px-2 text-sm"
                 >
                   <option value="">Choose a key…</option>
                   {gpgKeys.map(([id, uid]) => (

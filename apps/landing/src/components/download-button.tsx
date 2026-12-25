@@ -5,19 +5,16 @@ import { ChevronDown, CircleAlert, Download } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@gitbud/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@gitbud/ui/popover";
-import { AppleMark, LinuxMark, WindowsMark } from "@gitbud/ui/brand-logo";
 import { cn } from "@gitbud/ui/utils";
+import { AppleMark, LinuxMark, WindowsMark } from "@gitbud/ui/brand-logo";
+import type { ReleaseAssets, ReleaseFile } from "@/lib/releases";
+import { RELEASES_URL } from "@/lib/site";
 import { MacSigningFixDialog } from "@/components/mac-signing-fix-dialog";
 
-export interface ReleaseAssets {
-  macArm: string | null;
-  macIntel: string | null;
-  windowsExe: string | null;
-  windowsMsi: string | null;
-  linuxAppImage: string | null;
-  linuxDeb: string | null;
-  linuxRpm: string | null;
-}
+/** The page's main action is ink on paper, or the other way round: the colour belongs to the
+ * artwork. */
+const SOLID =
+  "bg-foreground text-background hover:bg-foreground/85 h-11 bg-none text-[0.9375rem] shadow-control";
 
 interface DownloadLabels {
   fallback: string;
@@ -29,25 +26,22 @@ interface DownloadLabels {
 
 type DetectedOs = "mac" | "windows" | "linux" | "unknown";
 
-const RELEASES_URL = "https://github.com/Daanieeel/gitbud/releases/latest";
-
 interface DownloadItem {
   label: string;
   href: string;
 }
 
-function hasHref(item: { label: string; href: string | null }): item is DownloadItem {
-  return item.href !== null;
+interface DownloadOption {
+  label: string;
+  file: ReleaseFile | null;
 }
 
 export function DownloadButton({
   assets,
   labels,
-  className,
 }: {
   assets: ReleaseAssets;
   labels: DownloadLabels;
-  className?: string;
 }) {
   const [os, setOs] = useState<DetectedOs>("unknown");
   const [mounted, setMounted] = useState(false);
@@ -64,16 +58,26 @@ export function DownloadButton({
   const primary = !mounted
     ? { label: labels.fallback, href: RELEASES_URL }
     : os === "mac"
-      ? { label: labels.mac, href: assets.macArm ?? assets.macIntel ?? RELEASES_URL }
+      ? { label: labels.mac, href: (assets.macArm ?? assets.macIntel)?.href ?? RELEASES_URL }
       : os === "windows"
-        ? { label: labels.windows, href: assets.windowsExe ?? assets.windowsMsi ?? RELEASES_URL }
+        ? {
+            label: labels.windows,
+            href: (assets.windowsExe ?? assets.windowsMsi)?.href ?? RELEASES_URL,
+          }
         : os === "linux"
-          ? { label: labels.linux, href: assets.linuxAppImage ?? assets.linuxDeb ?? RELEASES_URL }
+          ? {
+              label: labels.linux,
+              href: (assets.linuxAppImage ?? assets.linuxDeb)?.href ?? RELEASES_URL,
+            }
           : { label: labels.fallback, href: RELEASES_URL };
 
   return (
-    <div className={cn("inline-flex", className)}>
-      <Button size="lg" className="flex-1 rounded-r-none px-5" asChild>
+    <div className="text-foreground flex w-full sm:w-auto">
+      <Button
+        size="lg"
+        className={cn(SOLID, "flex-1 rounded-l-lg rounded-r-none px-5 sm:flex-none")}
+        asChild
+      >
         <Link
           href={primary.href}
           onClick={() => {
@@ -87,14 +91,14 @@ export function DownloadButton({
         <PopoverTrigger asChild>
           <Button
             size="lg"
-            className="border-primary-foreground/20 rounded-l-none border-l px-3"
+            className={cn(SOLID, "border-background/20 rounded-l-none rounded-r-lg border-l px-3")}
             aria-label={labels.moreOptions}
           >
             <ChevronDown className="size-4" />
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-56 p-1">
-          {Object.values(assets).every((href) => href === null) ? (
+          {Object.values(assets).every((file) => file === null) ? (
             <div className="flex flex-col items-center gap-2 px-3 py-4 text-center">
               <CircleAlert className="text-muted-foreground size-5" />
               <p className="text-muted-foreground text-xs">Couldn't load release assets.</p>
@@ -111,8 +115,8 @@ export function DownloadButton({
                 label="macOS"
                 icon={AppleMark}
                 items={[
-                  { label: "Apple Silicon", href: assets.macArm },
-                  { label: "Intel", href: assets.macIntel },
+                  { label: "Apple Silicon", file: assets.macArm },
+                  { label: "Intel", file: assets.macIntel },
                 ]}
                 onItemClick={() => setShowMacFix(true)}
               />
@@ -120,17 +124,17 @@ export function DownloadButton({
                 label="Windows"
                 icon={WindowsMark}
                 items={[
-                  { label: "Installer (.exe)", href: assets.windowsExe },
-                  { label: "MSI", href: assets.windowsMsi },
+                  { label: "Installer (.exe)", file: assets.windowsExe },
+                  { label: "MSI", file: assets.windowsMsi },
                 ]}
               />
               <DownloadGroup
                 label="Linux"
                 icon={LinuxMark}
                 items={[
-                  { label: "AppImage", href: assets.linuxAppImage },
-                  { label: ".deb", href: assets.linuxDeb },
-                  { label: ".rpm", href: assets.linuxRpm },
+                  { label: "AppImage", file: assets.linuxAppImage },
+                  { label: ".deb", file: assets.linuxDeb },
+                  { label: ".rpm", file: assets.linuxRpm },
                 ]}
               />
             </>
@@ -150,10 +154,12 @@ function DownloadGroup({
 }: {
   label: string;
   icon: ComponentType<SVGProps<SVGSVGElement>>;
-  items: { label: string; href: string | null }[];
+  items: DownloadOption[];
   onItemClick?: () => void;
 }) {
-  const available = items.filter(hasHref);
+  const available = items.flatMap<DownloadItem>(({ label: name, file }) =>
+    file ? [{ label: name, href: file.href }] : [],
+  );
   if (available.length === 0) return null;
 
   return (

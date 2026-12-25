@@ -125,7 +125,7 @@ function BatchSyncToastContent({ toastId }: { toastId: string | number }) {
   }, [running, toastId, dismiss]);
 
   return (
-    <div className="flex w-[22rem] flex-col gap-1.5 rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-lg">
+    <div className="flex w-[22rem] flex-col gap-1.5 rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-popover">
       <div className="flex items-center justify-between text-sm font-medium">
         <span>
           {kind === "fetch" ? "Fetch All" : "Pull All"}: {running ? "running…" : "done"}

@@ -1,6 +1,6 @@
 [package]
 name = "gitbud"
-version = "0.5.3"
+version = "1.0.0"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2021"
@@ -38,7 +38,8 @@ keyring = { version = "3", features = [
   "linux-native-sync-persistent",
 ] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-tokio = { version = "1", features = ["time"] }
+http = "1"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 tauri-plugin-notification = "2.3.3"
 tauri-plugin-updater = "2.10.1"
 tauri-plugin-process = "2.3.1"
@@ -47,4 +48,7 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 r2d2 = "0.8"
 r2d2_sqlite = "0.25"
 trash = "5"
+yaml-rust2 = "0.13.2"
 
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util", "net"] }

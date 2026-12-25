@@ -192,7 +192,7 @@ export function CommitsTab({ repoPath, login, pr }: CommitsTabProps) {
                 )}
                 <CIBadge repoPath={repoPath} login={login} sha={c.sha} />
                 <CommitVerificationBadge repoPath={repoPath} login={login} sha={c.sha} />
-                <span className="ml-auto shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-secondary-foreground">
+                <span className="ml-auto shrink-0 rounded bg-foreground/8 px-1.5 py-0.5 font-mono text-foreground">
                   {c.sha.slice(0, 7)}
                 </span>
               </div>

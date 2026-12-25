@@ -5,11 +5,11 @@ import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  BookOpen,
   CircleHelp,
+  Download,
   History,
   Menu,
-  Scale,
+  Rocket,
   Sparkles,
   X,
   type LucideIcon,
@@ -26,11 +26,11 @@ interface NavLink {
 }
 
 const LINK_ICONS = {
-  "/features": Sparkles,
-  "/docs": BookOpen,
-  "/changelog": History,
-  "/faq": CircleHelp,
-  "/license": Scale,
+  "/#features": Sparkles,
+  "/#new": Rocket,
+  "/#download": Download,
+  "/#questions": CircleHelp,
+  "/changelog/": History,
 } satisfies Record<string, LucideIcon>;
 
 const rowClass =
@@ -129,7 +129,7 @@ export function MobileNav({ links }: { links: NavLink[] }) {
             inert={!open}
             aria-hidden={!open}
             className={cn(
-              "bg-card/95 fixed inset-0 z-[60] flex h-dvh w-dvw flex-col overflow-y-auto backdrop-blur-xl",
+              "bg-background fixed inset-0 z-[60] flex h-dvh w-dvw flex-col overflow-y-auto",
               open
                 ? "pointer-events-auto [clip-path:circle(150%_at_100%_0%)] [transition:clip-path_0.7s_cubic-bezier(0.22,1,0.36,1)]"
                 : "pointer-events-none [clip-path:circle(0%_at_100%_0%)] [transition:clip-path_0.3s_cubic-bezier(0.7,0,0.84,0)]",

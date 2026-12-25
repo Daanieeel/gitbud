@@ -43,15 +43,24 @@ export function useRepoSyncing(repoPath: string | null) {
   );
 }
 
-export function invalidateRepoAfterSync(
+/** What a fetch changes locally: everything read from the repository on disk. */
+export function invalidateLocalRepoAfterSync(
   queryClient: ReturnType<typeof useQueryClient>,
   repoPath: string,
 ) {
   void queryClient.invalidateQueries({ queryKey: queryKeys.repo(repoPath) });
+  void useRepoStore.getState().loadRepos();
+}
+
+/** After a sync the user ran, which also refreshes the repo's GitHub data. */
+export function invalidateRepoAfterSync(
+  queryClient: ReturnType<typeof useQueryClient>,
+  repoPath: string,
+) {
+  invalidateLocalRepoAfterSync(queryClient, repoPath);
   void queryClient.invalidateQueries({ queryKey: ["pr-list", repoPath] });
   void queryClient.invalidateQueries({ queryKey: ["pr-detail", repoPath] });
   void queryClient.invalidateQueries({ queryKey: ["check-runs", repoPath] });
-  void useRepoStore.getState().loadRepos();
 }
 
 /** Fetch/pull/push/sync/LFS actions for a repo. `branch` is only used to word the progress

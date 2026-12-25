@@ -39,14 +39,14 @@ const SlashMenuList = forwardRef<SlashMenuListHandle, SlashMenuListProps>(
 
     if (items.length === 0) {
       return (
-        <div className="rounded-md border border-border bg-popover p-1 shadow-md">
+        <div className="rounded-md border border-border bg-popover p-1 shadow-popover">
           <div className="p-2 text-center text-xs text-muted-foreground">No matches</div>
         </div>
       );
     }
 
     return (
-      <div className="flex w-56 flex-col gap-0.5 rounded-md border border-border bg-popover p-1 shadow-md">
+      <div className="flex w-56 flex-col gap-0.5 rounded-md border border-border bg-popover p-1 shadow-popover">
         {items.map((item, i) => (
           <button
             key={item.key}

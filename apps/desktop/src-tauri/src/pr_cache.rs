@@ -10,6 +10,7 @@ use crate::diff::PrFileEntry;
 use crate::github::api::{
     CheckRun, Issue, IssueComment, PullRequest, PullRequestCommit, Review, ReviewComment,
 };
+use crate::github::releases::Release;
 
 /// Rows older than this are opportunistically pruned on each write, so a long-lived app session
 /// doesn't grow this file forever on disk. Doesn't apply to `avatars` — those are kept
@@ -64,6 +65,9 @@ fn pool() -> Result<&'static Pool<SqliteConnectionManager>, String> {
                     data TEXT NOT NULL, synced_at INTEGER NOT NULL,
                     PRIMARY KEY (repo_key, sha)
                 );
+                CREATE TABLE IF NOT EXISTS release_list (
+                    repo_key TEXT PRIMARY KEY, data TEXT NOT NULL, synced_at INTEGER NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS avatars (
                     url TEXT PRIMARY KEY,
                     data_uri TEXT NOT NULL,
@@ -96,6 +100,10 @@ fn pool() -> Result<&'static Pool<SqliteConnectionManager>, String> {
                 );
                 ",
             )
+            .map_err(|e| e.to_string())?;
+        pool.get()
+            .map_err(|e| e.to_string())?
+            .execute_batch(crate::github::etag::SCHEMA)
             .map_err(|e| e.to_string())?;
         Ok(pool)
     })
@@ -545,6 +553,35 @@ pub fn upsert_issue(repo_key: &str, issue: &Issue) -> Result<(), String> {
     upsert_issue_list(repo_key, std::slice::from_ref(issue))
 }
 
+/// The newest page of releases, kept as one document since it is only ever read and replaced
+/// as a whole (which also drops releases deleted on the server).
+pub fn get_cached_releases(repo_key: &str) -> Result<Vec<Release>, String> {
+    let conn = conn()?;
+    let data: Option<String> = conn
+        .query_row(
+            "SELECT data FROM release_list WHERE repo_key = ?1",
+            params![repo_key],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    Ok(data
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default())
+}
+
+pub fn upsert_releases(repo_key: &str, releases: &[Release]) -> Result<(), String> {
+    let data = serde_json::to_string(releases).map_err(|e| e.to_string())?;
+    conn()?
+        .execute(
+            "INSERT INTO release_list (repo_key, data, synced_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT(repo_key) DO UPDATE SET data = excluded.data, synced_at = excluded.synced_at",
+            params![repo_key, data, now()],
+        )
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// Directory the mirror's SQLite file lives in, for the "Open" button in Settings that reveals
 /// it in the OS file manager. Always exists (`config_dir()` creates it), even before anything's
 /// actually been cached.
@@ -565,7 +602,7 @@ pub fn cache_sizes() -> Result<(u64, u64), String> {
     let conn = conn()?;
     let repo_bytes: i64 = conn
         .query_row(
-            "SELECT COALESCE(SUM(pgsize), 0) FROM dbstat WHERE name IN ('pr_list', 'pr_files', 'pr_comments', 'check_runs', 'pr_commits', 'pr_issue_comments', 'pr_reviews', 'issue_list')",
+            "SELECT COALESCE(SUM(pgsize), 0) FROM dbstat WHERE name IN ('pr_list', 'pr_files', 'pr_comments', 'check_runs', 'pr_commits', 'pr_issue_comments', 'pr_reviews', 'issue_list', 'release_list', 'etag_cache')",
             [],
             |row| row.get(0),
         )
@@ -596,6 +633,8 @@ pub fn clear_repo_data() -> Result<(), String> {
         DELETE FROM pr_issue_comments;
         DELETE FROM pr_reviews;
         DELETE FROM issue_list;
+        DELETE FROM release_list;
+        DELETE FROM etag_cache;
         VACUUM;
         ",
     )

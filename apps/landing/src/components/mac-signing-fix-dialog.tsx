@@ -11,9 +11,9 @@ import {
 } from "@gitbud/ui/dialog";
 import { Button } from "@gitbud/ui/button";
 import { CopyButton } from "@gitbud/ui/copy-button";
+import { DISCORD_DM_URL } from "@/lib/site";
 
 const FIX_COMMAND = "xattr -cr /Applications/GitBud.app";
-const DISCORD_DM_URL = "https://discord.com/users/427107119406514176";
 
 export function MacSigningFixDialog({
   open,

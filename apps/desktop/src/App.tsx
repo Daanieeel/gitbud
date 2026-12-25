@@ -7,15 +7,21 @@ import { ChangesTab } from "@/components/changes/ChangesTab";
 import { HistoryTab } from "@/components/history/HistoryTab";
 import { PRTab } from "@/components/pr/PRTab";
 import { IssueTab } from "@/components/issue/IssueTab";
+import { ReleaseTab } from "@/components/release/ReleaseTab";
 import { UpstreamBanner } from "@/components/pr/UpstreamBanner";
 import { CommandPalette } from "@/components/palette/CommandPalette";
 import { ResolveDivergedPullDialog } from "@/components/repo/ResolveDivergedPullDialog";
 import { ResolveUnstagedPullDialog } from "@/components/repo/ResolveUnstagedPullDialog";
+import { ConflictEditorHost } from "@/components/conflict/ConflictEditorHost";
+import { BlameDialog } from "@/components/changes/BlameDialog";
+import { GitignoreTab } from "@/components/gitignore/GitignoreTab";
 import { Toaster } from "@gitbud/ui/sonner";
 import { TooltipProvider } from "@gitbud/ui/tooltip";
 import { AvatarCacheProvider } from "@gitbud/ui/avatar-cache";
 import { DiffSettingsProvider } from "@gitbud/ui/diff-settings";
-import { useRepoStore } from "@/store/useRepoStore";
+import { selectActiveRepo, useRepoStore } from "@/store/useRepoStore";
+import { MissingRepoView } from "@/components/repo/MissingRepoView";
+import { useMissingRepoWatch } from "@/hooks/useMissingRepoWatch";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useIdentityStore } from "@/store/useIdentityStore";
 import { useGitHubStore } from "@/store/useGitHubStore";
@@ -31,7 +37,13 @@ function App() {
   const initGlobalListeners = useRepoStore((s) => s.initGlobalListeners);
   const loadRepos = useRepoStore((s) => s.loadRepos);
   const selectedRepo = useRepoStore((s) => s.selectedRepo);
-  const { data: branchData } = useBranches(selectedRepo);
+  // `null` while the selected repo is missing, so nothing below reads from it.
+  const activeRepo = useRepoStore(selectActiveRepo);
+  const missingRepo = useRepoStore((s) =>
+    s.repos.find((r) => r.path === s.selectedRepo && s.missing.includes(r.path)),
+  );
+  useMissingRepoWatch();
+  const { data: branchData } = useBranches(activeRepo);
   const branch = branchData?.branch ?? null;
   const activeTab = useRepoStore((s) => s.activeTab);
   const repos = useRepoStore((s) => s.repos);
@@ -45,8 +57,8 @@ function App() {
   const initIdentities = useIdentityStore((s) => s.init);
   const syncRepoIdentity = useIdentityStore((s) => s.syncRepoIdentity);
   const currentLogin = useGitHubStore((s) => s.currentLogin);
-  useProviderSync(selectedRepo, currentLogin);
-  const { pull, fetch, push } = useGitSync(selectedRepo, branch);
+  useProviderSync(activeRepo, currentLogin);
+  const { pull, fetch, push } = useGitSync(activeRepo, branch);
   const checkForUpdates = useUpdateStore((s) => s.checkForUpdates);
 
   const [palette, setPalette] = useState<{ open: boolean; mode: "all" | "repos" }>({
@@ -62,8 +74,8 @@ function App() {
   }, [initGlobalListeners, loadRepos, loadSettings, initIdentities]);
 
   useEffect(() => {
-    if (selectedRepo) void syncRepoIdentity(selectedRepo);
-  }, [selectedRepo, syncRepoIdentity]);
+    if (activeRepo) void syncRepoIdentity(activeRepo);
+  }, [activeRepo, syncRepoIdentity]);
 
   // Settings load asynchronously after the queryClient is already constructed with its own
   // hardcoded default, so this is what actually applies the persisted cache level. Deliberately
@@ -146,7 +158,7 @@ function App() {
   }, [fetch, pull, push]);
 
   return (
-    <TooltipProvider delayDuration={300}>
+    <TooltipProvider>
       <AvatarCacheProvider
         value={{
           cacheAvatar: (src) => void api.cacheAvatar(src),
@@ -162,34 +174,40 @@ function App() {
         >
           <div className="flex h-screen w-screen gap-3 bg-background p-3 text-foreground">
             <RepoSidebar />
-            <div className="flex min-w-0 flex-1 flex-col gap-3">
-              <div className="flex shrink-0 flex-col overflow-hidden rounded-xl bg-card shadow-md">
-                <Toolbar />
-                {selectedRepo && branch && (
-                  <UpstreamBanner repoPath={selectedRepo} branch={branch} />
-                )}
-              </div>
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-card shadow-md">
-                {selectedRepo ? (
-                  <>
-                    <TabBar />
-                    <div className="min-h-0 flex-1">
-                      {activeTab === "changes" && <ChangesTab />}
-                      {activeTab === "history" && <HistoryTab />}
-                      {activeTab === "pulls" && <PRTab />}
-                      {activeTab === "issues" && <IssueTab />}
+            {missingRepo ? (
+              <MissingRepoView key={missingRepo.path} repo={missingRepo} />
+            ) : (
+              <div className="flex min-w-0 flex-1 flex-col gap-3">
+                <div className="flex shrink-0 flex-col overflow-hidden rounded-xl border bg-card shadow-card">
+                  <Toolbar />
+                  {selectedRepo && branch && (
+                    <UpstreamBanner repoPath={selectedRepo} branch={branch} />
+                  )}
+                </div>
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card shadow-card">
+                  {selectedRepo ? (
+                    <>
+                      <TabBar />
+                      <div className="min-h-0 flex-1">
+                        {activeTab === "changes" && <ChangesTab />}
+                        {activeTab === "history" && <HistoryTab />}
+                        {activeTab === "pulls" && <PRTab />}
+                        {activeTab === "issues" && <IssueTab />}
+                        {activeTab === "releases" && <ReleaseTab />}
+                        {activeTab === "gitignore" && <GitignoreTab />}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex flex-1 items-center justify-center bg-dot-grid text-sm text-muted-foreground">
+                      {repos.length === 0
+                        ? 'No repositories yet. Use the "+" button to add one'
+                        : "Select a repository"}
                     </div>
-                  </>
-                ) : (
-                  <div className="flex flex-1 items-center justify-center bg-dot-grid text-sm text-muted-foreground">
-                    {repos.length === 0
-                      ? 'No repositories yet. Use the "+" button to add one'
-                      : "Select a repository"}
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
-            </div>
-            <Toaster theme={theme} position="bottom-right" richColors closeButton />
+            )}
+            <Toaster theme={theme} position="bottom-right" closeButton />
             <CommandPalette
               open={palette.open}
               mode={palette.mode}
@@ -197,6 +215,8 @@ function App() {
             />
             <ResolveDivergedPullDialog />
             <ResolveUnstagedPullDialog />
+            <ConflictEditorHost />
+            <BlameDialog />
           </div>
         </DiffSettingsProvider>
       </AvatarCacheProvider>

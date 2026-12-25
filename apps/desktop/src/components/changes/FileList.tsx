@@ -9,6 +9,7 @@ import {
   FileXIcon,
   FolderOpenIcon,
   FolderXIcon,
+  GitMergeIcon,
   TerminalIcon,
   Trash2Icon,
   TriangleAlertIcon,
@@ -36,9 +37,12 @@ import { cn } from "@gitbud/ui/utils";
 import { copyToClipboard } from "@/lib/clipboard";
 import { detectRemoteProvider, remoteFileUrl, type RemoteProvider } from "@/lib/remote-provider";
 import { FileTypeIcon } from "@/lib/file-icons";
-import { FileStatusIcon } from "@/lib/file-status";
+import { FileStatusIcon, fileStatusKind } from "@/lib/file-status";
 import { api } from "@/lib/tauri";
+import { openInEditor } from "@/lib/openInEditor";
 import { useRepoStore } from "@/store/useRepoStore";
+import { useConflictStore } from "@/store/useConflictStore";
+import { useBlameStore } from "@/store/useBlameStore";
 import { useBranches } from "@/hooks/queries/useBranches";
 import {
   useAddToGitignore,
@@ -50,7 +54,6 @@ import { useSettingsStore } from "@/store/useSettingsStore";
 import { CUSTOM_EDITOR_ID, customEditorName, findEditor } from "@/lib/editors";
 import { useCustomEditorIcon } from "@/hooks/queries/useCustomEditorIcon";
 import { GitHubMark, GitLabMark, BitbucketMark } from "@gitbud/ui/brand-logo";
-import { BlameDialog } from "./BlameDialog";
 import { DiscardDialogTitle } from "./DiscardDialogTitle";
 import { FilePathLabel } from "./FilePathLabel";
 import type { LfsFileInfo } from "@/lib/types";
@@ -130,7 +133,8 @@ export const FileList = forwardRef<FileListHandle, FileListProps>(function FileL
   const editorName =
     favoriteEditorOption?.name ??
     (isCustomEditor && customEditorCommand ? customEditorName(customEditorCommand) : "Editor");
-  const [blamePath, setBlamePath] = useState<string | null>(null);
+  const openMergeEditor = useConflictStore((s) => s.openEditor);
+  const openBlame = useBlameStore((s) => s.open);
   const [confirmDiscardPath, setConfirmDiscardPath] = useState<string | null>(null);
   const [confirmDiscardBatch, setConfirmDiscardBatch] = useState(false);
   const [lfsInfo, setLfsInfo] = useState<Record<string, LfsFileInfo>>({});
@@ -397,14 +401,8 @@ export const FileList = forwardRef<FileListHandle, FileListProps>(function FileL
                     {(favoriteEditorOption || isCustomEditor) && (
                       <ContextMenuItem
                         onSelect={() => {
-                          if (!repoPath || !favoriteEditorId) return;
-                          void api
-                            .openInEditor(
-                              `${repoPath}/${file.path}`,
-                              favoriteEditorId,
-                              customEditorCommand,
-                            )
-                            .catch((err) => toast.error(String(err)));
+                          if (!repoPath) return;
+                          void openInEditor(`${repoPath}/${file.path}`);
                         }}
                       >
                         {favoriteEditorOption ? (
@@ -452,7 +450,19 @@ export const FileList = forwardRef<FileListHandle, FileListProps>(function FileL
                       Copy Path
                     </ContextMenuItem>
                     <ContextMenuSeparator />
-                    <ContextMenuItem onSelect={() => setBlamePath(file.path)}>
+                    {file.status === "conflicted" && repoPath && (
+                      <ContextMenuItem onSelect={() => openMergeEditor(repoPath, file.path)}>
+                        <GitMergeIcon className="size-3.5" />
+                        Open in Merge Editor
+                      </ContextMenuItem>
+                    )}
+                    <ContextMenuItem
+                      onSelect={() => {
+                        // A deleted file only has the version in the last commit to blame.
+                        const rev = fileStatusKind(file.status) === "deleted" ? "HEAD" : null;
+                        if (repoPath) openBlame(repoPath, file.path, rev);
+                      }}
+                    >
                       <UserIcon className="size-3.5" />
                       Blame File
                     </ContextMenuItem>
@@ -516,13 +526,6 @@ export const FileList = forwardRef<FileListHandle, FileListProps>(function FileL
           );
         })}
       </div>
-      {repoPath && (
-        <BlameDialog
-          repoPath={repoPath}
-          path={blamePath}
-          onOpenChange={(open) => !open && setBlamePath(null)}
-        />
-      )}
       <Dialog
         open={confirmDiscardPath !== null}
         onOpenChange={(o) => !o && setConfirmDiscardPath(null)}

@@ -286,7 +286,7 @@ export function CreatePRDialog({ open, onOpenChange }: CreatePRDialogProps) {
               value={body}
               onChange={setBody}
               onUploadImage={uploadImage}
-              className="min-h-[140px] shrink-0"
+              className="max-h-[40vh] min-h-[140px] shrink-0"
             />
             <div className="flex shrink-0 gap-1 border-b border-border text-sm">
               <button
@@ -374,7 +374,7 @@ export function CreatePRDialog({ open, onOpenChange }: CreatePRDialogProps) {
                           addSuffix: true,
                         })}
                       </span>
-                      <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-xs text-secondary-foreground">
+                      <span className="shrink-0 rounded bg-foreground/8 px-1.5 py-0.5 font-mono text-xs text-foreground">
                         {commit.short_oid}
                       </span>
                     </div>

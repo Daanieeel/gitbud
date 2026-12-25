@@ -16,6 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@gitbud/ui/tooltip";
 import { CopyButton } from "@gitbud/ui/copy-button";
 import { CIBadge } from "./CIBadge";
 import { PRAddReviewButton } from "./PRAddReviewButton";
+import { PRConflictBadge } from "./PRConflictBadge";
 import { prPollIntervalMs, useIsPrTabActive } from "@/hooks/queries/useCheckRuns";
 import { useClosePullRequest, useReopenPullRequest } from "@/hooks/queries/usePullRequestMeta";
 import { usePRStore } from "@/store/usePRStore";
@@ -67,6 +68,7 @@ export function PRDetailHeader({ repoPath, login, pr, onMergeClick }: PRDetailHe
         sha={pr.head_sha}
         pollIntervalMs={prPollIntervalMs(pr, isPrTabActive, true)}
       />
+      {isOpen && <PRConflictBadge pr={pr} />}
       {pr.merged && (
         <span className="flex shrink-0 items-center gap-1 rounded-md bg-accent-purple/15 px-2 py-1 text-xs font-medium text-accent-purple">
           <CheckCircle2Icon className="size-3.5 shrink-0" />

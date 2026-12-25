@@ -1,205 +1,11 @@
 use serde::{Deserialize, Serialize};
 
-use super::auth::{api_base, graphql_base, web_base};
+use super::auth::web_base;
+use super::checks::commit_checks;
+use super::client::{check, send_with_retry};
+pub(super) use super::client::{send_checked, GhClient};
 use crate::diff::{DiffHunk, DiffLine, FileDiff, LineKind, PrFileEntry};
 use crate::image_diff::{is_image_path, mime_for, ImageDiff};
-
-const USER_AGENT: &str = "GitBud";
-
-/// Reqwest's default `Display` for connection-level failures is a nested chain like
-/// "error sending request for url (...): error trying to connect: dns error: ..." — readable to
-/// a developer, not a user. Collapse those into one plain sentence; anything else (a genuine
-/// non-connectivity failure, e.g. a body/decode error) falls back to the raw message.
-fn send_err(err: reqwest::Error) -> String {
-    if err.is_timeout() {
-        "GitHub request timed out, check your internet connection.".to_string()
-    } else if err.is_connect() {
-        "Couldn't connect to GitHub, check your internet connection.".to_string()
-    } else {
-        err.to_string()
-    }
-}
-
-/// A REST client bound to one GitHub host (github.com or a GHES instance) and one token.
-/// `get`/`post`/`put` take a path relative to the API base, e.g. "/repos/{owner}/{repo}/pulls".
-struct GhClient {
-    http: reqwest::Client,
-    base: String,
-    graphql: String,
-}
-
-impl GhClient {
-    fn new(host: &str, token: &str) -> Result<Self, String> {
-        use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, AUTHORIZATION, USER_AGENT as UA};
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            AUTHORIZATION,
-            HeaderValue::from_str(&format!("Bearer {token}")).map_err(|e| e.to_string())?,
-        );
-        headers.insert(
-            ACCEPT,
-            HeaderValue::from_static("application/vnd.github+json"),
-        );
-        headers.insert(UA, HeaderValue::from_static(USER_AGENT));
-        let http = reqwest::Client::builder()
-            .default_headers(headers)
-            // Unset by default, reqwest waits on the OS-level TCP timeout (often 20s+) before
-            // surfacing a connect failure — that's the delay behind a slow-to-appear offline
-            // banner on the very first request after losing connectivity.
-            .connect_timeout(std::time::Duration::from_secs(6))
-            .timeout(std::time::Duration::from_secs(20))
-            .build()
-            .map_err(|e| e.to_string())?;
-        Ok(Self {
-            http,
-            base: api_base(host),
-            graphql: graphql_base(host),
-        })
-    }
-
-    fn url(&self, path: &str) -> String {
-        format!("{}{}", self.base, path)
-    }
-
-    fn get(&self, path: &str) -> reqwest::RequestBuilder {
-        self.http.get(self.url(path))
-    }
-
-    fn post(&self, path: &str) -> reqwest::RequestBuilder {
-        self.http.post(self.url(path))
-    }
-
-    fn put(&self, path: &str) -> reqwest::RequestBuilder {
-        self.http.put(self.url(path))
-    }
-
-    fn patch(&self, path: &str) -> reqwest::RequestBuilder {
-        self.http.patch(self.url(path))
-    }
-
-    fn delete(&self, path: &str) -> reqwest::RequestBuilder {
-        self.http.delete(self.url(path))
-    }
-
-    /// GitHub Projects (v2) has no REST surface — `query`/`variables` go straight to the
-    /// GraphQL endpoint. Unlike REST, GraphQL returns 200 even on a semantic failure, with the
-    /// problem described in an `errors` array instead, so that has to be checked explicitly.
-    async fn graphql<T: for<'de> Deserialize<'de>>(
-        &self,
-        query: &str,
-        variables: serde_json::Value,
-    ) -> Result<T, String> {
-        #[derive(Serialize)]
-        struct Body<'a> {
-            query: &'a str,
-            variables: serde_json::Value,
-        }
-        #[derive(Deserialize)]
-        struct GraphQlError {
-            message: String,
-        }
-        #[derive(Deserialize)]
-        struct GraphQlResponse<T> {
-            data: Option<T>,
-            #[serde(default)]
-            errors: Vec<GraphQlError>,
-        }
-
-        let res = send_checked(
-            self.http
-                .post(&self.graphql)
-                .json(&Body { query, variables }),
-        )
-        .await?;
-        let parsed: GraphQlResponse<T> = res.json().await.map_err(|e| e.to_string())?;
-        if !parsed.errors.is_empty() {
-            let messages: Vec<String> = parsed.errors.into_iter().map(|e| e.message).collect();
-            return Err(messages.join("; "));
-        }
-        parsed
-            .data
-            .ok_or_else(|| "GraphQL response had no data".to_string())
-    }
-}
-
-async fn check(res: reqwest::Response) -> Result<reqwest::Response, String> {
-    if res.status().is_success() {
-        Ok(res)
-    } else {
-        let status = res.status();
-        let body = res.text().await.unwrap_or_default();
-        Err(format!("GitHub API error {status}: {body}"))
-    }
-}
-
-const MAX_RATE_LIMIT_RETRIES: u32 = 3;
-
-/// How long to back off before retrying, if `res` looks like a GitHub rate limit response —
-/// primary (429, or 403 with `X-RateLimit-Remaining: 0`) or secondary (403 with `Retry-After`,
-/// GitHub's signal for "too many requests too fast", distinct from the hourly primary limit).
-/// `None` for anything else, including a plain permission-denied 403, which must not be retried.
-fn rate_limit_wait(res: &reqwest::Response) -> Option<std::time::Duration> {
-    use reqwest::StatusCode;
-    let status = res.status();
-    if status != StatusCode::TOO_MANY_REQUESTS && status != StatusCode::FORBIDDEN {
-        return None;
-    }
-    let header = |name: &str| res.headers().get(name).and_then(|v| v.to_str().ok());
-
-    if let Some(secs) = header("retry-after").and_then(|s| s.parse::<u64>().ok()) {
-        return Some(std::time::Duration::from_secs(secs.min(60)));
-    }
-    if header("x-ratelimit-remaining") == Some("0") {
-        if let Some(reset) = header("x-ratelimit-reset").and_then(|s| s.parse::<i64>().ok()) {
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0);
-            return Some(std::time::Duration::from_secs(
-                (reset - now).clamp(1, 60) as u64
-            ));
-        }
-    }
-    // A 429 with no informative headers at all still deserves one short backoff rather than an
-    // immediate raw error; a 403 with neither header is a normal permission failure, not a
-    // rate limit, so it's left alone (falls through to `None`).
-    (status == StatusCode::TOO_MANY_REQUESTS).then(|| std::time::Duration::from_secs(2))
-}
-
-/// Sends `builder`, transparently backing off and retrying when the response is a GitHub rate
-/// limit (see `rate_limit_wait`) instead of surfacing it as a raw error straight away — GitHub's
-/// ToS bans "abusive" request volume, and a busy user clicking around this app can otherwise trip
-/// its secondary rate limit during totally ordinary use. Falls back to a plain send when the
-/// request body can't be cloned for a retry (only possible for a streamed body — none of this
-/// file's requests use one).
-async fn send_checked(builder: reqwest::RequestBuilder) -> Result<reqwest::Response, String> {
-    check(send_with_retry(builder).await?).await
-}
-
-/// The retry-on-rate-limit loop behind `send_checked`, split out so callers that need to
-/// inspect the raw status themselves (e.g. `delete_branch`'s "already gone" 422) can do so
-/// before it's turned into an `Err`.
-async fn send_with_retry(
-    mut builder: reqwest::RequestBuilder,
-) -> Result<reqwest::Response, String> {
-    let mut attempt = 0;
-    loop {
-        let retry_clone = builder.try_clone();
-        let res = builder.send().await.map_err(send_err)?;
-        if attempt >= MAX_RATE_LIMIT_RETRIES {
-            return Ok(res);
-        }
-        let Some(wait) = rate_limit_wait(&res) else {
-            return Ok(res);
-        };
-        let Some(next) = retry_clone else {
-            return Ok(res);
-        };
-        tokio::time::sleep(wait).await;
-        builder = next;
-        attempt += 1;
-    }
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PullRequest {
@@ -489,7 +295,7 @@ pub async fn branch_protection_requirements(
         return BranchProtectionRequirements::default();
     };
     let path = format!("/repos/{owner}/{repo}/branches/{branch}/protection");
-    let Ok(res) = gh.get(&path).send().await else {
+    let Ok(res) = send_with_retry(gh.get(&path)).await else {
         return BranchProtectionRequirements::default();
     };
     if !res.status().is_success() {
@@ -522,7 +328,7 @@ async fn requires_linear_history(
         return false;
     };
     let path = format!("/repos/{owner}/{repo}/branches/{branch}/protection");
-    let Ok(res) = gh.get(&path).send().await else {
+    let Ok(res) = send_with_retry(gh.get(&path)).await else {
         return false;
     };
     if !res.status().is_success() {
@@ -562,7 +368,7 @@ async fn ruleset_allowed_merge_methods(
     // name, unless escaped — GitHub's docs call for encoding it as %2F specifically here.
     let encoded_branch = branch.replace('/', "%2F");
     let path = format!("/repos/{owner}/{repo}/rules/branches/{encoded_branch}");
-    let res = gh.get(&path).send().await.ok()?;
+    let res = send_with_retry(gh.get(&path)).await.ok()?;
     if !res.status().is_success() {
         return None;
     }
@@ -1788,10 +1594,9 @@ pub async fn upload_attachment(
         url: String,
     }
     // This endpoint wants a plain `application/json` Accept, not the `application/vnd.github+json`
-    // GhClient's shared client sets by default — a per-request header override wins over it.
+    // the shared client sets by default, and a per-request header override wins over it.
     let res = send_checked(
-        gh.http
-            .post(url)
+        gh.post_url(url)
             .header(reqwest::header::ACCEPT, "application/json")
             .body(data),
     )
@@ -2630,7 +2435,7 @@ async fn fetch_file_as_data_uri(
     git_ref: &str,
 ) -> Option<String> {
     let mut url =
-        reqwest::Url::parse(&format!("{}/repos/{owner}/{repo}/contents/", gh.base)).ok()?;
+        reqwest::Url::parse(&format!("{}/repos/{owner}/{repo}/contents/", gh.base())).ok()?;
     {
         let mut segments = url.path_segments_mut().ok()?;
         for part in path.split('/') {
@@ -2639,7 +2444,7 @@ async fn fetch_file_as_data_uri(
     }
     url.query_pairs_mut().append_pair("ref", git_ref);
 
-    let res = gh.http.get(url).send().await.ok()?;
+    let res = send_with_retry(gh.get_url(url)).await.ok()?;
     if !res.status().is_success() {
         return None;
     }
@@ -3281,13 +3086,8 @@ pub struct CheckRun {
     pub completed_at: Option<String>,
 }
 
-#[derive(Deserialize)]
-struct CheckRunsResponse {
-    check_runs: Vec<CheckRun>,
-}
-
-/// Fetches GitHub Actions check-run results for a commit sha (used for CI status badges
-/// on PR rows and commit rows).
+/// The CI results for a commit sha (used for CI status badges on PR rows and commit rows): all
+/// check runs plus legacy commit statuses, see `checks.rs`.
 pub async fn list_check_runs(
     host: &str,
     token: &str,
@@ -3296,10 +3096,7 @@ pub async fn list_check_runs(
     sha: &str,
 ) -> Result<Vec<CheckRun>, String> {
     let gh = GhClient::new(host, token)?;
-    let path = format!("/repos/{owner}/{repo}/commits/{sha}/check-runs?per_page=50");
-    let res = send_checked(gh.get(&path)).await?;
-    let parsed: CheckRunsResponse = res.json().await.map_err(|e| e.to_string())?;
-    Ok(parsed.check_runs)
+    commit_checks(&gh, owner, repo, sha).await
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

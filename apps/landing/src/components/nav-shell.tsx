@@ -1,11 +1,8 @@
-"use client";
-
-import { useEffect, useState, type SVGProps } from "react";
+import type { SVGProps } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@gitbud/ui/button";
 import { GitHubMark } from "@gitbud/ui/brand-logo";
-import { cn } from "@gitbud/ui/utils";
 import { MobileNav } from "@/components/mobile-nav";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -36,25 +33,9 @@ export function NavShell({
   githubLabel: string;
   stars: number | null;
 }) {
-  const [scrolled, setScrolled] = useState(false);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 16);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
   return (
-    <header className="fixed inset-x-0 top-4 z-50 flex w-full justify-center px-4">
-      <nav
-        className={cn(
-          "flex w-full items-center justify-between gap-4 rounded-2xl border border-transparent py-2.5 pr-2 pl-5 transition-all duration-300",
-          scrolled
-            ? "border-border bg-card/80 max-w-5xl backdrop-blur-md"
-            : "max-w-[860px] bg-transparent",
-        )}
-      >
+    <header className="bg-background/70 fixed inset-x-0 top-0 z-50 border-b border-[var(--edge)] backdrop-blur-xl">
+      <nav className="frame flex h-16 items-center justify-between gap-4">
         <Link href="/" className="flex shrink-0 items-center gap-2">
           <Image
             src="/gitbud-logo.png"
@@ -69,10 +50,7 @@ export function NavShell({
         <ul className="hidden items-center gap-6 lg:flex">
           {links.map((link) => (
             <li key={link.href}>
-              <Link
-                href={link.href}
-                className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors"
-              >
+              <Link href={link.href} className="text-link text-sm font-medium">
                 {link.label}
               </Link>
             </li>

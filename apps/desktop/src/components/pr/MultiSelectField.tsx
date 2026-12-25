@@ -57,7 +57,7 @@ export function MultiSelectField({
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md border border-input bg-accent px-2 py-1 text-left text-sm hover:bg-accent/80 hover:text-accent-foreground"
+            className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md border border-input bg-raised shadow-control px-2 py-1 text-left text-sm hover:bg-accent/80 hover:text-accent-foreground"
           >
             {selected.length === 0 || hideChips ? (
               <span className="text-muted-foreground">{placeholder ?? "None"}</span>
@@ -81,7 +81,7 @@ export function MultiSelectField({
                 return (
                   <span
                     key={key}
-                    className="flex max-w-full items-center gap-1.5 truncate rounded bg-secondary px-1.5 py-0.5 text-xs text-secondary-foreground"
+                    className="flex max-w-full items-center gap-1.5 truncate rounded bg-foreground/8 px-1.5 py-0.5 text-xs text-foreground"
                   >
                     {opt?.slotLeft && (
                       <span className="flex shrink-0 items-center">{opt.slotLeft}</span>

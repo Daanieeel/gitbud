@@ -1,3 +1,5 @@
+import type { MergeSources } from "@/lib/merge3";
+
 export type ChangeKind =
   | "added"
   | "modified"
@@ -27,7 +29,7 @@ export interface BranchInfo {
   is_remote: boolean;
 }
 
-import type { DiffHunk, FileDiff } from "@gitbud/ui/diff-types";
+import type { FileDiff } from "@gitbud/ui/diff-types";
 export type {
   LineKind,
   DiffLine,
@@ -81,12 +83,51 @@ export interface TagInfo {
   message: string | null;
 }
 
-export interface BlameLine {
-  line_no: number;
-  oid: string;
+export interface BlameCommit {
   author_name: string;
+  author_email: string;
   summary: string;
   timestamp: number;
+}
+
+export interface BlameLine {
+  line_no: number;
+  orig_line_no: number;
+  oid: string;
+  text: string;
+  previous: { oid: string; path: string } | null;
+}
+
+export interface Blame {
+  binary: boolean;
+  commits: Record<string, BlameCommit>;
+  lines: BlameLine[];
+}
+
+export interface GitignoreFile {
+  exists: boolean;
+  text: string;
+  encoding: TextEncoding;
+}
+
+export interface RuleMatches {
+  line: number;
+  count: number;
+  paths: string[];
+  tracked: string[];
+}
+
+export interface GitignoreAnalysis {
+  rules: RuleMatches[];
+  truncated: boolean;
+}
+
+export interface IgnoreCheck {
+  ignored: boolean;
+  source: string | null;
+  line: number | null;
+  pattern: string | null;
+  tracked: boolean;
 }
 
 export interface RebaseTodoItem {
@@ -115,19 +156,23 @@ export interface RepoEntry {
   last_fetched: number | null;
   sections: string[];
   identity_id: string | null;
+  origin_url: string | null;
 }
 
-export interface ConflictSide {
-  exists: boolean;
-  hunks: DiffHunk[];
-}
+export type TextEncoding = "utf8" | "utf8-bom" | "utf16-le" | "utf16-be" | "latin1";
 
-export interface ConflictSides {
+export interface ConflictDocument extends MergeSources {
   base_exists: boolean;
-  base_text: string;
-  ours: ConflictSide;
-  theirs: ConflictSide;
+  ours_exists: boolean;
+  theirs_exists: boolean;
+  binary: boolean;
+  encoding: TextEncoding;
+  working: string | null;
+  working_hash: string | null;
+  working_modified: boolean;
 }
+
+export type ConflictSideChoice = "ours" | "theirs" | "delete";
 
 export interface LfsFileInfo {
   path: string;
@@ -255,7 +300,7 @@ export interface DeviceCodeResponse {
 }
 
 export type PollResult =
-  | { status: "pending" }
+  | { status: "pending"; interval: number | null }
   | { status: "success"; account: GitHubAccount }
   | { status: "denied" }
   | { status: "expired" };
@@ -343,6 +388,26 @@ export interface RepoMergeSettings {
   delete_branch_on_merge: boolean;
 }
 
+export interface PrFingerprint {
+  number: number;
+  updated_at: string;
+  head_sha: string;
+  base_sha: string;
+  draft: boolean;
+  mergeable: string;
+  review_decision: string | null;
+  ci_state: string | null;
+  ci_count: number;
+  comment_count: number;
+  review_count: number;
+  thread_count: number;
+}
+
+export interface PrFingerprints {
+  prs: PrFingerprint[];
+  complete: boolean;
+}
+
 export interface CheckRun {
   name: string;
   status: string;
@@ -350,6 +415,86 @@ export interface CheckRun {
   html_url: string;
   started_at: string | null;
   completed_at: string | null;
+}
+
+export interface CiStep {
+  number: number;
+  name: string;
+  status: string;
+  conclusion: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+export interface CheckAnnotation {
+  path: string;
+  start_line: number;
+  end_line: number;
+  level: string | null;
+  title: string | null;
+  message: string | null;
+}
+
+export interface CheckDetail {
+  name: string;
+  status: string;
+  conclusion: string | null;
+  url: string;
+  started_at: string | null;
+  completed_at: string | null;
+  /** Set when the check is a CI job with steps and a log. */
+  job: { id: string; run_id: string; steps: CiStep[] } | null;
+  /** Set for checks that only report a result. */
+  report: {
+    provider_name: string | null;
+    title: string | null;
+    summary: string | null;
+    text: string | null;
+    external_url: string | null;
+    annotations: CheckAnnotation[];
+    annotations_total: number;
+  } | null;
+}
+
+export interface JobLog {
+  text: string;
+  /** Bytes dropped from the start because of the size cap. */
+  omitted_bytes: number;
+}
+
+export interface ReleaseAsset {
+  id: string;
+  name: string;
+  size: number;
+  download_count: number | null;
+  url: string;
+}
+
+export interface Release {
+  id: string;
+  name: string;
+  tag: string;
+  body: string | null;
+  author_login: string | null;
+  author_avatar_url: string | null;
+  created_at: string;
+  published_at: string | null;
+  draft: boolean;
+  prerelease: boolean;
+  latest: boolean;
+  url: string;
+  target: string;
+  assets: ReleaseAsset[];
+}
+
+export interface ReleasePage {
+  releases: Release[];
+  has_more: boolean;
+}
+
+export interface ReleaseCommit {
+  sha: string;
+  summary: string;
 }
 
 export interface CommitVerification {
@@ -498,4 +643,29 @@ export interface IssueTimelineEvent {
   /** Only set for a `cross-referenced` event — whether the mentioning item is a pull request
    * (vs. a plain issue), so grouped mentions can say "N pull requests" vs "N issues". */
   source_issue_is_pull_request: boolean | null;
+}
+
+export type InstallableTool = "gpg" | "git-lfs";
+
+export interface InstallPlan {
+  /** Package manager display name, `null` when this machine has none. */
+  manager: string | null;
+  /** Whether GitBud can run the install itself. */
+  automatic: boolean;
+  manual_command: string | null;
+  error: string | null;
+}
+
+export interface InstallOutcome {
+  installed: boolean;
+  manual_command: string | null;
+  message: string | null;
+}
+
+export type EditorCliState = "installed" | "missing" | "app-missing" | "unsupported";
+
+export interface EditorCliStatus {
+  state: EditorCliState;
+  command: string;
+  editor_name: string;
 }

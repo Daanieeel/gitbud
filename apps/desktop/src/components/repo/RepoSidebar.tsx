@@ -18,6 +18,7 @@ import {
   RefreshCwIcon,
   TerminalIcon,
   Trash2Icon,
+  TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -42,6 +43,7 @@ import { PinToSectionDialog } from "./PinToSectionDialog";
 import { WorkspacePicker } from "./WorkspacePicker";
 import { AccountBar } from "@/components/github/AccountBar";
 import { OfflineIndicator } from "@/components/layout/OfflineIndicator";
+import { RateLimitNotice } from "@/components/layout/RateLimitNotice";
 import { GitHubMark, GitLabMark, BitbucketMark } from "@gitbud/ui/brand-logo";
 import { ResizeHandle } from "@/components/layout/ResizeHandle";
 import { useResizableWidth } from "@/hooks/useResizableWidth";
@@ -52,6 +54,7 @@ import { useWorkspaces } from "@/hooks/queries/useWorkspaces";
 import { useWorkspaceFilterStore } from "@/store/useWorkspaceFilterStore";
 import { useRepoSyncing } from "@/hooks/queries/useGitSync";
 import { api } from "@/lib/tauri";
+import { openInEditor } from "@/lib/openInEditor";
 import { cn } from "@gitbud/ui/utils";
 import { copyToClipboard } from "@/lib/clipboard";
 import { detectRemoteProvider, type RemoteProvider } from "@/lib/remote-provider";
@@ -124,6 +127,7 @@ interface RepoRowProps {
   showAheadBehind: boolean;
   draggable: boolean;
   dragged: boolean;
+  missing: boolean;
   onSelect: () => void;
   onDragStart: () => void;
   onDragOver: (e: React.DragEvent) => void;
@@ -149,6 +153,7 @@ function RepoRow({
   showAheadBehind,
   draggable,
   dragged,
+  missing,
   onSelect,
   onDragStart,
   onDragOver,
@@ -228,7 +233,19 @@ function RepoRow({
           ) : (
             <BoxIcon className="size-3.5 shrink-0 text-muted-foreground" />
           )}
-          <span className="truncate flex-1">{repo.name}</span>
+          <span className={cn("truncate flex-1", missing && "text-muted-foreground")}>
+            {repo.name}
+          </span>
+          {missing && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span>
+                  <TriangleAlertIcon className="size-3.5 shrink-0 text-caution" />
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>Folder not found</TooltipContent>
+            </Tooltip>
+          )}
           <div className="flex shrink-0 items-center">
             {showAheadBehind && ab && (ab.ahead > 0 || ab.behind > 0) && (
               <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
@@ -281,10 +298,7 @@ function RepoRow({
         {(favoriteEditorOption || isCustomEditor) && (
           <ContextMenuItem
             onSelect={() => {
-              if (!favoriteEditorId) return;
-              void api
-                .openInEditor(repo.path, favoriteEditorId, customEditorCommand)
-                .catch((err) => toast.error(String(err)));
+              void openInEditor(repo.path);
             }}
           >
             {favoriteEditorOption ? (
@@ -382,6 +396,7 @@ function CollapsedRepoButton({
 export function RepoSidebar() {
   const repos = useRepoStore((s) => s.repos);
   const selectedRepo = useRepoStore((s) => s.selectedRepo);
+  const missing = useRepoStore((s) => s.missing);
   const selectRepo = useRepoStore((s) => s.selectRepo);
   const removeRepo = useRepoStore((s) => s.removeRepo);
   const addExistingRepo = useRepoStore((s) => s.addExistingRepo);
@@ -489,6 +504,7 @@ export function RepoSidebar() {
     queries: repos.map((r) => ({
       queryKey: queryKeys.dirty(r.path),
       queryFn: () => api.isDirty(r.path).catch(() => false),
+      enabled: !missing.includes(r.path),
     })),
   });
   const dirty = useMemo(
@@ -500,6 +516,7 @@ export function RepoSidebar() {
     queries: repos.map((r) => ({
       queryKey: queryKeys.aheadBehind(r.path),
       queryFn: () => api.getAheadBehind(r.path).catch(() => DEFAULT_AHEAD_BEHIND),
+      enabled: !missing.includes(r.path),
     })),
   });
   const aheadBehind = useMemo(
@@ -644,7 +661,7 @@ export function RepoSidebar() {
       <aside
         style={{ width: collapsed ? 48 : width }}
         className={cn(
-          "flex h-full shrink-0 flex-col overflow-hidden rounded-xl bg-card shadow-md transition-[width] duration-150 ease-in-out",
+          "flex h-full shrink-0 flex-col overflow-hidden rounded-xl transition-[width] duration-150 ease-in-out",
           dragOver && "ring-2 ring-inset ring-primary",
         )}
       >
@@ -675,7 +692,11 @@ export function RepoSidebar() {
             </div>
             {repos.length > 0 && (
               <div className="flex shrink-0 flex-col items-center gap-1 border-t border-border p-1.5">
-                <BatchSyncTrigger repos={filtered} totalCount={repos.length} iconOnly />
+                <BatchSyncTrigger
+                  repos={filtered.filter((r) => !missing.includes(r.path))}
+                  totalCount={repos.length}
+                  iconOnly
+                />
               </div>
             )}
             {offline && (
@@ -683,6 +704,7 @@ export function RepoSidebar() {
                 <OfflineIndicator iconOnly />
               </div>
             )}
+            <RateLimitNotice iconOnly />
             <AccountBar collapsed />
           </>
         ) : (
@@ -805,7 +827,8 @@ export function RepoSidebar() {
                         repo={repo}
                         selected={selectedRepo === repo.path}
                         syncingHere={syncing && selectedRepo === repo.path}
-                        dirty={!!dirty[repo.path]}
+                        dirty={!!dirty[repo.path] && !missing.includes(repo.path)}
+                        missing={missing.includes(repo.path)}
                         ab={aheadBehind[repo.path]}
                         showAheadBehind={showAheadBehind}
                         draggable={false}
@@ -866,7 +889,8 @@ export function RepoSidebar() {
                         repo={repo}
                         selected={selectedRepo === repo.path}
                         syncingHere={syncing && selectedRepo === repo.path}
-                        dirty={!!dirty[repo.path]}
+                        dirty={!!dirty[repo.path] && !missing.includes(repo.path)}
+                        missing={missing.includes(repo.path)}
                         ab={aheadBehind[repo.path]}
                         showAheadBehind={showAheadBehind}
                         draggable={sidebarSort === "manual"}
@@ -893,7 +917,10 @@ export function RepoSidebar() {
             </div>
             {repos.length > 0 && (
               <div className="shrink-0 border-t border-border p-2">
-                <BatchSyncTrigger repos={filtered} totalCount={repos.length} />
+                <BatchSyncTrigger
+                  repos={filtered.filter((r) => !missing.includes(r.path))}
+                  totalCount={repos.length}
+                />
               </div>
             )}
             {offline && (
@@ -901,6 +928,7 @@ export function RepoSidebar() {
                 <OfflineIndicator />
               </div>
             )}
+            <RateLimitNotice />
             <AccountBar />
           </>
         )}

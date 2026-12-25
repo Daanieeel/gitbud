@@ -13,3 +13,339 @@ body {
 html {
   scroll-behavior: smooth;
 }
+
+/* A little deeper than the app's own ground, so its windows stand out from the page. */
+:root {
+  --edge: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --panel: #fff;
+  --panel-shadow: 0 1px 2px rgb(10 20 40 / 0.05), 0 12px 32px -16px rgb(10 20 40 / 0.12);
+  --window-shadow: 0 2px 6px rgb(10 20 40 / 0.06), 0 32px 72px -24px rgb(10 30 80 / 0.28);
+  --art-branches: url("/art/branches-light.webp");
+  --art-merge: url("/art/merge-light.webp");
+
+  @variant dark {
+    --background: #07080a;
+    --panel: linear-gradient(180deg, rgb(255 255 255 / 0.055), rgb(255 255 255 / 0.02));
+    --panel-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+    --window-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 32px 80px -16px rgb(0 0 0 / 0.8);
+    --art-branches: url("/art/branches-dark.webp");
+    --art-merge: url("/art/merge-dark.webp");
+  }
+}
+
+/* One pair of outer margins for every section. */
+@utility frame {
+  width: 100%;
+  max-width: 78rem;
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 3vw, 2rem);
+}
+
+/* A surface with a hairline edge and, in the dark, a lit top. */
+@utility panel {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  box-shadow: var(--panel-shadow);
+}
+
+/* The rim around a window of the app. */
+@utility window {
+  padding: 6px;
+  background-color: color-mix(in oklab, var(--foreground) 5%, transparent);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  box-shadow: var(--window-shadow);
+}
+
+/* The branches artwork behind the first screen, and the same branches merging at the end. */
+@utility art-branches {
+  background: var(--art-branches) center / cover no-repeat;
+  mask-image: linear-gradient(to bottom, black 55%, transparent);
+  animation: art-in 1.4s ease-out both;
+}
+
+@utility art-merge {
+  background: var(--art-merge) center / cover no-repeat;
+  mask-image: linear-gradient(to bottom, transparent, black 30%, black 80%, transparent);
+}
+
+@utility hero-title {
+  font-family: var(--font-sans);
+  font-size: clamp(2.5rem, 5.2vw, 4.25rem);
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.032em;
+  text-wrap: balance;
+}
+
+@utility section-title {
+  font-family: var(--font-sans);
+  font-size: clamp(1.875rem, 3.3vw, 2.75rem);
+  line-height: 1.12;
+  font-weight: 600;
+  letter-spacing: -0.026em;
+  text-wrap: balance;
+}
+
+@utility item-title {
+  font-family: var(--font-sans);
+  font-size: 1.0625rem;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+
+/* Supporting text steps back, so the headline leads. */
+@utility lead {
+  color: var(--muted-foreground);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+@utility text-link {
+  color: var(--muted-foreground);
+  transition: color 150ms;
+  border-radius: var(--radius-xs);
+
+  &:hover {
+    color: var(--foreground);
+  }
+}
+
+/* Views stacked in one grid cell: the active one fades over the others. */
+@utility shot-layer {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 350ms ease,
+    visibility 350ms;
+
+  &.is-active {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+
+/* A window without its sidebar, the left fifth and the least interesting part of it. */
+@utility story-crop {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid var(--edge);
+  box-shadow: var(--window-shadow);
+  /* What is left of a 16:10 window without that fifth. */
+  aspect-ratio: 1.272;
+  background-color: var(--background);
+
+  & img {
+    position: absolute;
+    top: 0;
+    right: 0;
+    height: 100%;
+    width: 125.8%;
+    object-fit: cover;
+    object-position: right top;
+  }
+}
+
+/* A piece of the app that runs out of its panel into nothing. */
+@utility cell-shot {
+  mask-image: linear-gradient(to bottom, black 60%, transparent);
+
+  & img {
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .group:hover & img {
+    transform: translate3d(0, -0.5rem, 0);
+  }
+}
+
+.hero-swap {
+  display: inline-block;
+  animation: hero-swap 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes art-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes hero-swap {
+  from {
+    transform: translateY(0.35em);
+    opacity: 0;
+  }
+}
+
+/* The release graph: main is the line on the left, and each branch curves out of it. */
+.graph {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2.75rem;
+  padding-left: 2.5rem;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -0.75rem auto 0 0;
+    width: 2px;
+    background: linear-gradient(var(--foreground), var(--foreground) 85%, transparent);
+    transform-origin: top;
+  }
+}
+
+.graph-branch {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: -0.75rem;
+    left: -2.5rem;
+    width: 1.75rem;
+    height: 1.5rem;
+    border: solid currentColor;
+    border-width: 0 0 2px 2px;
+    border-bottom-left-radius: 1.25rem;
+  }
+}
+
+.graph-lane {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  height: 1.5rem;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: calc(50% - 1px) 0 auto;
+    height: 2px;
+    background: linear-gradient(to right, transparent, currentColor 12%, currentColor);
+    transform-origin: left;
+  }
+}
+
+.graph-commit {
+  position: relative;
+  display: grid;
+  place-items: center;
+  /* Nine commits in a row have to fit a phone. */
+  flex: 0 1 2.75rem;
+  min-width: 0;
+  height: 2.75rem;
+  outline: none;
+}
+
+.graph-dot {
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  background-color: var(--background);
+  box-shadow: 0 0 0 4px var(--background);
+  transition:
+    transform 250ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms;
+
+  .graph-commit:hover &,
+  .graph-commit:focus-visible & {
+    background-color: currentColor;
+    transform: scale(1.35);
+  }
+}
+
+/* See `Reveal`: the script marks what is still off screen, then lets it in. */
+.reveal[data-reveal="waiting"] > * {
+  opacity: 0;
+  transform: translateY(28px);
+}
+
+.reveal[data-reveal="waiting"] .graph::before {
+  transform: scaleY(0);
+}
+
+.reveal[data-reveal="waiting"] .graph-lane::before {
+  transform: scaleX(0);
+}
+
+.reveal[data-reveal="waiting"] .graph-dot {
+  transform: scale(0);
+}
+
+.reveal[data-reveal="shown"] {
+  & > * {
+    transition:
+      opacity 700ms ease,
+      transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  & > :nth-child(2) {
+    transition-delay: 80ms;
+  }
+  & > :nth-child(3) {
+    transition-delay: 160ms;
+  }
+  & > :nth-child(4) {
+    transition-delay: 240ms;
+  }
+  & > :nth-child(5) {
+    transition-delay: 320ms;
+  }
+  & > :nth-child(n + 6) {
+    transition-delay: 400ms;
+  }
+
+  & .graph::before {
+    transition: transform 1.6s cubic-bezier(0.65, 0, 0.35, 1);
+  }
+
+  & .graph-lane::before {
+    transition: transform 1.2s 300ms cubic-bezier(0.65, 0, 0.35, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .hero-swap,
+  .art-branches {
+    animation: none;
+  }
+
+  .shot-layer,
+  .cell-shot img,
+  .graph-dot {
+    transition: none;
+  }
+}
+
+.changelog-notes {
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+
+  & h2 {
+    font-weight: 600;
+  }
+
+  & ul {
+    margin-block: 0.5rem;
+    padding-left: 1.25rem;
+    list-style: disc;
+  }
+
+  & a {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}

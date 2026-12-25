@@ -15,10 +15,13 @@
 Your Git client shouldn't idle at a gigabyte of RAM just to show you a diff. GitBud gives you the workflow you already know (sidebar, changes, history, PRs, stage-and-commit, one-click sync) without the bundled Chromium tax. It's built on Tauri, not Electron, so it opens instantly and gets out of your way.
 
 <div align="center">
-<img src="resources/screenshots.png" alt="GitBud screenshots" width="900">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="apps/landing/public/shots/changes-dark.webp">
+  <img src="apps/landing/public/shots/changes-light.webp" alt="GitBud with a changed file open, ready to commit" width="900">
+</picture>
 </div>
 
-> **Status: early and moving fast.** GitBud is pre-1.0 and under active development. The core workflow (stage, commit, branch, sync, review PRs) is solid daily-driver territory, but expect rough edges elsewhere. This is a good time to open issues, suggest features, or send a PR that shapes where it goes next.
+> **Status: 1.0.** The whole daily workflow is in: stage, commit, branch, sync, resolve conflicts, review pull requests and read CI logs. macOS gets the most use, so reports from Windows and Linux help the most. Open an issue, suggest a feature, or send a PR that shapes where it goes next.
 
 ## Contents
 
@@ -40,11 +43,13 @@ Tracked as [GitHub Issues](https://github.com/Daanieeel/gitbud/issues), grouped 
 
 - Sidebar of repos grouped by owner/remote, filterable, with dirty-state and ahead/behind badges; right-click for terminal, Finder, or copy-path
 - Stage, unstage, and discard whole files, individual hunks, or individual lines; syntax-highlighted diffs; virtualized file/commit lists
-- Conflict resolution view: per-block accept-ours/accept-theirs, manual edit, or a raw-marker fallback
+- Full-window merge conflict editor: three-way view, accept per conflict, keyboard navigation, editable result
+- Blame with commit blocks, an age heat strip, search, and walking back through older versions; a `.gitignore` tab with templates and a path tester
 - Commit box with summary/description that persists across tab switches, one-click amend, a warning before committing to a protected branch
 - History view with a `git log --graph`-style lane graph (with an optional compact mode that collapses merged-in branches), unpushed-commit indicator, cherry-pick, revert, create-branch-here, interactive rebase (reorder/squash/fixup/drop, with autosquash), and CI/GPG/SSH verification badges on each commit
 - Branch create/rename/delete/merge from one popover, plus a one-click pruner for already-merged branches
 - Pull request list, detail view, and creation (auto-loads `.github/PULL_REQUEST_TEMPLATE.md`), local checkout, inline review comments, and merge (merge/squash/rebase, with an option to change the target branch first)
+- CI checks in-app: job steps, logs with search, and re-running failed jobs; a Releases tab with notes, assets, and tags
 - Sign-in via a detected `gh` CLI login or OAuth Device Flow; GitHub Enterprise Server supported
 - Fetch/pull/push with streamed output, a choice of pull strategy, a resolve dialog for `--ff-only` pulls that hit diverging branches, and fork/upstream tracking
 - Command palette with fuzzy matching across repos, branches, files, and commits

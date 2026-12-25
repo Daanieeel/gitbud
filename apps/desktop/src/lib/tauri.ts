@@ -2,15 +2,29 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AheadBehind,
   AssignableUser,
-  BlameLine,
+  Blame,
   BranchInfo,
   BranchProtectionRequirements,
+  CheckDetail,
   CheckRun,
+  JobLog,
+  Release,
+  ReleaseCommit,
+  ReleasePage,
   CherryPickResult,
   ClosingIssueRef,
   CommitDetail,
   CommitEntry,
-  ConflictSides,
+  EditorCliStatus,
+  InstallableTool,
+  InstallOutcome,
+  InstallPlan,
+  ConflictDocument,
+  ConflictSideChoice,
+  TextEncoding,
+  GitignoreFile,
+  GitignoreAnalysis,
+  IgnoreCheck,
   CommitSearchResult,
   CommitVerification,
   CompareResult,
@@ -30,6 +44,7 @@ import type {
   Project,
   LfsFileInfo,
   PollResult,
+  PrFingerprints,
   PullRequest,
   PullRequestCommit,
   PullRequestFile,
@@ -77,15 +92,45 @@ export const api = {
     invoke<void>("ignore_folder", { repoPath, folderPath }),
   ignoreExtension: (repoPath: string, extension: string) =>
     invoke<void>("ignore_extension", { repoPath, extension }),
-  resolveConflict: (repoPath: string, path: string, side: "ours" | "theirs") =>
-    invoke<void>("resolve_conflict", { repoPath, path, side }),
-  getConflictSides: (repoPath: string, path: string) =>
-    invoke<ConflictSides>("get_conflict_sides", { repoPath, path }),
-  resolveConflictWithContent: (repoPath: string, path: string, content: string) =>
-    invoke<void>("resolve_conflict_with_content", { repoPath, path, content }),
+  readGitignore: (repoPath: string) => invoke<GitignoreFile>("read_gitignore", { repoPath }),
+  writeGitignore: (
+    repoPath: string,
+    content: string,
+    encoding: TextEncoding,
+    expected: string | null,
+  ) => invoke<void>("write_gitignore", { repoPath, content, encoding, expected }),
+  analyzeGitignore: (repoPath: string, content: string) =>
+    invoke<GitignoreAnalysis>("analyze_gitignore", { repoPath, content }),
+  checkIgnore: (repoPath: string, path: string) =>
+    invoke<IgnoreCheck>("check_ignore", { repoPath, path }),
+  untrackFiles: (repoPath: string, paths: string[]) =>
+    invoke<void>("untrack_files", { repoPath, paths }),
+
+  getConflictDocument: (repoPath: string, path: string) =>
+    invoke<ConflictDocument>("get_conflict_document", { repoPath, path }),
+  saveConflictResolution: (
+    repoPath: string,
+    path: string,
+    content: string,
+    encoding: TextEncoding,
+    expectedHash: string | null,
+    stage: boolean,
+  ) =>
+    invoke<string>("save_conflict_resolution", {
+      repoPath,
+      path,
+      content,
+      encoding,
+      expectedHash,
+      stage,
+    }),
+  resolveConflictSide: (repoPath: string, path: string, side: ConflictSideChoice) =>
+    invoke<void>("resolve_conflict_side", { repoPath, path, side }),
 
   hasGpg: () => invoke<boolean>("has_gpg"),
-  installGpgViaBrew: () => invoke<void>("install_gpg_via_brew"),
+  getInstallPlan: (tool: InstallableTool) => invoke<InstallPlan>("get_install_plan", { tool }),
+  installTool: (tool: InstallableTool) => invoke<InstallOutcome>("install_tool", { tool }),
+  hasLfsBinary: () => invoke<boolean>("has_lfs_binary"),
   listGpgKeys: () => invoke<[string, string][]>("list_gpg_keys"),
   generateGpgKey: (name: string, email: string) =>
     invoke<string>("generate_gpg_key", { name, email }),
@@ -187,8 +232,8 @@ export const api = {
   deleteTag: (repoPath: string, name: string) => invoke<void>("delete_tag", { repoPath, name }),
   pushTag: (repoPath: string, name: string) => invoke<void>("push_tag", { repoPath, name }),
 
-  blameFile: (repoPath: string, path: string) =>
-    invoke<BlameLine[]>("blame_file", { repoPath, path }),
+  blameFile: (repoPath: string, path: string, rev: string | null) =>
+    invoke<Blame>("blame_file", { repoPath, path, rev }),
 
   interactiveRebase: (repoPath: string, baseOid: string, todo: RebaseTodoItem[]) =>
     invoke<RebaseResult>("interactive_rebase", { repoPath, baseOid, todo }),
@@ -199,6 +244,10 @@ export const api = {
   updateAllSubmodules: (repoPath: string) => invoke<void>("update_all_submodules", { repoPath }),
 
   loadRepos: () => invoke<RepoEntry[]>("load_repos"),
+  syncRepo: (path: string) => invoke<RepoEntry[] | null>("sync_repo", { path }),
+  findMissingRepos: (paths: string[]) => invoke<string[]>("find_missing_repos", { paths }),
+  relocateRepo: (oldPath: string, newPath: string) =>
+    invoke<{ repos: RepoEntry[]; path: string }>("relocate_repo", { oldPath, newPath }),
   addRepo: (path: string) => invoke<RepoEntry[]>("add_repo", { path }),
   removeRepo: (path: string) => invoke<RepoEntry[]>("remove_repo", { path }),
   moveRepoToTrash: (repoPath: string) => invoke<void>("move_repo_to_trash", { repoPath }),
@@ -266,7 +315,8 @@ export const api = {
   gitAbortPull: (repoPath: string) => invoke<void>("git_abort_pull", { repoPath }),
   gitPush: (repoPath: string) => invoke<void>("git_push", { repoPath }),
   gitPublish: (repoPath: string, url: string) => invoke<void>("git_publish", { repoPath, url }),
-  gitClone: (url: string, dest: string) => invoke<void>("git_clone", { url, dest }),
+  gitClone: (url: string, dest: string, sshKeyPath?: string) =>
+    invoke<void>("git_clone", { url, dest, sshKeyPath }),
   cancelGitOperation: (eventId: string) =>
     invoke<void>("cancel_git_operation", { repoPath: eventId }),
   getAheadBehind: (repoPath: string) => invoke<AheadBehind>("get_ahead_behind", { repoPath }),
@@ -278,11 +328,23 @@ export const api = {
     invoke<AheadBehind | null>("get_upstream_ahead_behind", { repoPath, branch }),
   syncUpstream: (repoPath: string, branch: string) =>
     invoke<void>("sync_upstream", { repoPath, branch }),
+  checkoutPullRequestBranch: (repoPath: string, number: number, headRef: string, headSha: string) =>
+    invoke<string>("checkout_pull_request_branch", { repoPath, number, headRef, headSha }),
+  expectedPrWorkflows: (
+    repoPath: string,
+    headSha: string,
+    baseSha: string,
+    headRef: string,
+    baseRef: string,
+  ) => invoke<string[]>("expected_pr_workflows", { repoPath, headSha, baseSha, headRef, baseRef }),
   checkoutPullRequest: (repoPath: string, number: number) =>
     invoke<string>("checkout_pull_request", { repoPath, number }),
 
   pathExists: (path: string) => invoke<boolean>("path_exists", { path }),
   openInTerminal: (path: string) => invoke<void>("open_in_terminal", { path }),
+  getEditorCliStatus: (editor: string) =>
+    invoke<EditorCliStatus | null>("get_editor_cli_status", { editor }),
+  installEditorCli: (editor: string) => invoke<string>("install_editor_cli", { editor }),
   openInEditor: (path: string, editor: string, customAppPath: string | null) =>
     invoke<void>("open_in_editor", { path, editor, customAppPath }),
   getAppIcon: (appPath: string) => invoke<string | null>("get_app_icon", { appPath }),
@@ -321,9 +383,17 @@ export const api = {
     login: string,
     state: "open" | "closed" | "all",
     page: number,
-  ) => invoke<PullRequest[]>("github_list_pull_requests", { repoPath, login, state, page }),
-  githubGetPullRequest: (repoPath: string, login: string, number: number) =>
-    invoke<PullRequest>("github_get_pull_request", { repoPath, login, number }),
+    background?: boolean,
+  ) =>
+    invoke<PullRequest[]>("github_list_pull_requests", {
+      repoPath,
+      login,
+      state,
+      page,
+      background,
+    }),
+  githubGetPullRequest: (repoPath: string, login: string, number: number, background?: boolean) =>
+    invoke<PullRequest>("github_get_pull_request", { repoPath, login, number, background }),
   githubCreatePullRequest: (
     repoPath: string,
     login: string,
@@ -375,6 +445,7 @@ export const api = {
     number: number,
     headSha: string,
     page: number,
+    background?: boolean,
   ) =>
     invoke<PullRequestCommit[]>("github_list_pull_request_commits", {
       repoPath,
@@ -382,6 +453,7 @@ export const api = {
       number,
       page,
       headSha,
+      background,
     }),
   getCachedPullRequestCommits: (repoPath: string, number: number) =>
     invoke<PullRequestCommit[] | null>("get_cached_pull_request_commits", { repoPath, number }),
@@ -393,22 +465,45 @@ export const api = {
     }).then((rows): PullRequestFile[] =>
       rows.map(([filename, status, diff]) => ({ filename, status, diff })),
     ),
-  githubListRelevantTimelineEvents: (repoPath: string, login: string, number: number) =>
+  githubListRelevantTimelineEvents: (
+    repoPath: string,
+    login: string,
+    number: number,
+    background?: boolean,
+  ) =>
     invoke<IssueTimelineEvent[]>("github_list_relevant_timeline_events", {
       repoPath,
       login,
       number,
+      background,
     }),
-  githubListIssueComments: (repoPath: string, login: string, number: number, page: number) =>
-    invoke<IssueComment[]>("github_list_issue_comments", { repoPath, login, number, page }),
+  githubListIssueComments: (
+    repoPath: string,
+    login: string,
+    number: number,
+    page: number,
+    background?: boolean,
+  ) =>
+    invoke<IssueComment[]>("github_list_issue_comments", {
+      repoPath,
+      login,
+      number,
+      page,
+      background,
+    }),
   getCachedIssueComments: (repoPath: string, number: number) =>
     invoke<IssueComment[] | null>("get_cached_issue_comments", { repoPath, number }),
   githubCreateIssueComment: (repoPath: string, login: string, number: number, body: string) =>
     invoke<IssueComment>("github_create_issue_comment", { repoPath, login, number, body }),
   githubDeleteIssueComment: (repoPath: string, login: string, commentId: number) =>
     invoke<void>("github_delete_issue_comment", { repoPath, login, commentId }),
-  githubListReviews: (repoPath: string, login: string, number: number, page: number) =>
-    invoke<Review[]>("github_list_reviews", { repoPath, login, number, page }),
+  githubListReviews: (
+    repoPath: string,
+    login: string,
+    number: number,
+    page: number,
+    background?: boolean,
+  ) => invoke<Review[]>("github_list_reviews", { repoPath, login, number, page, background }),
   getCachedReviews: (repoPath: string, number: number) =>
     invoke<Review[] | null>("get_cached_reviews", { repoPath, number }),
   githubSubmitReview: (
@@ -489,11 +584,12 @@ export const api = {
     login: string,
     state: "open" | "closed" | "all",
     page: number,
-  ) => invoke<Issue[]>("github_list_issues", { repoPath, login, state, page }),
+    background?: boolean,
+  ) => invoke<Issue[]>("github_list_issues", { repoPath, login, state, page, background }),
   getCachedIssues: (repoPath: string, state: "open" | "closed" | "all") =>
     invoke<Issue[]>("get_cached_issues", { repoPath, state }),
-  githubGetIssue: (repoPath: string, login: string, number: number) =>
-    invoke<Issue>("github_get_issue", { repoPath, login, number }),
+  githubGetIssue: (repoPath: string, login: string, number: number, background?: boolean) =>
+    invoke<Issue>("github_get_issue", { repoPath, login, number, background }),
   githubCreateIssue: (
     repoPath: string,
     login: string,
@@ -585,12 +681,19 @@ export const api = {
     invoke<RepoMergeSettings>("github_get_repo_merge_settings", { repoPath, login, baseRef }),
   githubFindUserAvatarByEmail: (repoPath: string, login: string, email: string) =>
     invoke<string | null>("github_find_user_avatar_by_email", { repoPath, login, email }),
-  githubListPullRequestFiles: (repoPath: string, login: string, number: number, headSha: string) =>
+  githubListPullRequestFiles: (
+    repoPath: string,
+    login: string,
+    number: number,
+    headSha: string,
+    background?: boolean,
+  ) =>
     invoke<[string, string, FileDiff][]>("github_list_pull_request_files", {
       repoPath,
       login,
       number,
       headSha,
+      background,
     }).then((rows): PullRequestFile[] =>
       rows.map(([filename, status, diff]) => ({ filename, status, diff })),
     ),
@@ -641,8 +744,13 @@ export const api = {
       baseSha,
       headSha,
     }),
-  githubListReviewComments: (repoPath: string, login: string, number: number) =>
-    invoke<ReviewComment[]>("github_list_review_comments", { repoPath, login, number }),
+  githubListReviewComments: (
+    repoPath: string,
+    login: string,
+    number: number,
+    background?: boolean,
+  ) =>
+    invoke<ReviewComment[]>("github_list_review_comments", { repoPath, login, number, background }),
   githubReplyToReviewComment: (
     repoPath: string,
     login: string,
@@ -677,8 +785,27 @@ export const api = {
       side,
       body,
     }),
-  githubListCheckRuns: (repoPath: string, login: string, sha: string) =>
-    invoke<CheckRun[]>("github_list_check_runs", { repoPath, login, sha }),
+  githubGetCheckDetail: (repoPath: string, login: string, checkUrl: string) =>
+    invoke<CheckDetail>("github_get_check_detail", { repoPath, login, checkUrl }),
+  githubGetJobLog: (repoPath: string, login: string, jobId: string) =>
+    invoke<JobLog>("github_get_job_log", { repoPath, login, jobId }),
+  githubRerunFailedJobs: (repoPath: string, login: string, runId: string) =>
+    invoke<void>("github_rerun_failed_jobs", { repoPath, login, runId }),
+  githubListReleases: (repoPath: string, login: string, page: number) =>
+    invoke<ReleasePage>("github_list_releases", { repoPath, login, page }),
+  getCachedReleases: (repoPath: string) => invoke<Release[]>("get_cached_releases", { repoPath }),
+  githubGetReleaseCommit: (repoPath: string, login: string, reference: string) =>
+    invoke<ReleaseCommit>("github_get_release_commit", { repoPath, login, reference }),
+  githubDownloadReleaseAsset: (repoPath: string, login: string, assetId: string, dest: string) =>
+    invoke<void>("github_download_release_asset", { repoPath, login, assetId, dest }),
+  checkoutTag: (repoPath: string, name: string) => invoke<void>("checkout_tag", { repoPath, name }),
+  githubPrFingerprints: (repoPath: string, login: string, background?: boolean) =>
+    invoke<PrFingerprints>("github_pr_fingerprints", { repoPath, login, background }),
+  githubWatchPullRequest: (repoPath: string, login: string, number: number) =>
+    invoke<void>("github_watch_pull_request", { repoPath, login, number }),
+  githubUnwatchPullRequest: () => invoke<void>("github_unwatch_pull_request"),
+  githubListCheckRuns: (repoPath: string, login: string, sha: string, background?: boolean) =>
+    invoke<CheckRun[]>("github_list_check_runs", { repoPath, login, sha, background }),
   githubGetCommitVerification: (repoPath: string, login: string, sha: string) =>
     invoke<CommitVerification>("github_get_commit_verification", { repoPath, login, sha }),
   githubListUserRepos: (login: string) => invoke<GitHubRepo[]>("github_list_user_repos", { login }),

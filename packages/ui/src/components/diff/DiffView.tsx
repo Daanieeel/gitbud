@@ -753,7 +753,9 @@ interface DiffSectionProps {
   composerKey: string | null;
   setComposerKey: (key: string | null) => void;
   fontSize: number;
-  scrollElementRef: React.RefObject<HTMLDivElement | null>;
+  /** State, not a ref: a ref can be null for the moment a commit takes to swap it, and a
+   * virtualizer that looks right then lets go of the element and renders no rows from there on. */
+  scrollElement: HTMLDivElement | null;
   /** The scroll viewport's own visible width, in px — see `DiffSection`'s `width` calc below. */
   minWidthPx: number;
 }
@@ -782,7 +784,7 @@ function DiffSection({
   composerKey,
   setComposerKey,
   fontSize,
-  scrollElementRef,
+  scrollElement,
   minWidthPx,
 }: DiffSectionProps) {
   const rows = useMemo(() => buildDiffRows(diff.hunks, diffViewMode), [diff, diffViewMode]);
@@ -795,7 +797,7 @@ function DiffSection({
   );
   const virtualizer = useVirtualizer({
     count: rows.length,
-    getScrollElement: () => scrollElementRef.current,
+    getScrollElement: () => scrollElement,
     estimateSize: (index) => estimateDiffRowSize(rows[index], fontSize),
     overscan: 60,
   });
@@ -937,7 +939,6 @@ function DiffViewImpl({
   const [composerKey, setComposerKey] = useState<string | null>(null);
   const { fontSize, diffViewMode, setDiffViewMode } = useDiffSettings();
   const language = useMemo(() => (diff ? languageForPath(diff.path) : undefined), [diff]);
-  const scrollRef = useRef<HTMLDivElement>(null);
   // The scroll viewport's own width, kept in sync so DiffSection can force its content at least
   // this wide even when every visible line is short (see contentWidthPx's caller). Tracked via a
   // callback ref (rather than an effect keyed on mount) because the scrollable div doesn't exist
@@ -945,10 +946,6 @@ function DiffViewImpl({
   // mount-only effect would already have fired and found nothing to observe.
   const [viewportWidth, setViewportWidth] = useState(0);
   const [scrollNode, setScrollNode] = useState<HTMLDivElement | null>(null);
-  const setScrollRef = (el: HTMLDivElement | null) => {
-    scrollRef.current = el;
-    setScrollNode(el);
-  };
   useEffect(() => {
     if (!scrollNode) return;
     const observer = new ResizeObserver((entries) => {
@@ -1027,7 +1024,7 @@ function DiffViewImpl({
 
   return (
     <div
-      ref={setScrollRef}
+      ref={setScrollNode}
       className="h-full overflow-auto font-mono"
       style={{ fontSize: `${fontSize}px` }}
     >
@@ -1057,7 +1054,7 @@ function DiffViewImpl({
           composerKey={composerKey}
           setComposerKey={setComposerKey}
           fontSize={fontSize}
-          scrollElementRef={scrollRef}
+          scrollElement={scrollNode}
           minWidthPx={viewportWidth}
         />
         {secondaryDiff && (
@@ -1076,7 +1073,7 @@ function DiffViewImpl({
             composerKey={composerKey}
             setComposerKey={setComposerKey}
             fontSize={fontSize}
-            scrollElementRef={scrollRef}
+            scrollElement={scrollNode}
             minWidthPx={viewportWidth}
           />
         )}

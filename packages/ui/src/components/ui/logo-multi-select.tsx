@@ -24,6 +24,8 @@ interface LogoMultiSelectProps {
   placeholder?: string;
   searchPlaceholder?: string;
   className?: string;
+  /** A button below the list that applies the selection and closes the popover. */
+  confirm?: { label: string; disabled: boolean; onClick: () => void };
 }
 
 /** Popover-hosted checkbox list of logo-led options, grouped under headers (e.g. Languages,
@@ -37,7 +39,9 @@ export function LogoMultiSelect({
   placeholder = "Select…",
   searchPlaceholder = "Search…",
   className,
+  confirm,
 }: LogoMultiSelectProps) {
+  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
 
   const filteredGroups = useMemo(() => {
@@ -57,7 +61,7 @@ export function LogoMultiSelect({
   };
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -65,7 +69,9 @@ export function LogoMultiSelect({
           aria-label={placeholder}
           className={cn("w-fit justify-between font-normal", className)}
         >
-          <span className="truncate">{selected.length} selected</span>
+          <span className="truncate">
+            {selected.length > 0 ? `${selected.length} selected` : placeholder}
+          </span>
           <ChevronDownIcon className="size-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
@@ -119,6 +125,21 @@ export function LogoMultiSelect({
             </div>
           ))}
         </div>
+        {confirm && (
+          <div className="shrink-0 border-t border-border p-1.5">
+            <Button
+              size="sm"
+              className="w-full"
+              disabled={confirm.disabled || selected.length === 0}
+              onClick={() => {
+                confirm.onClick();
+                setOpen(false);
+              }}
+            >
+              {confirm.label}
+            </Button>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );

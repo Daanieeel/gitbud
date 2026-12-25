@@ -1,14 +1,18 @@
 mod blame;
 mod commit_service;
 mod config;
+mod conflict;
 mod diff;
+mod editor_cli;
+mod git_cli;
 mod git_shell;
 mod github;
+mod gitignore_rules;
 mod history;
 mod hunk;
 mod image_diff;
 mod lfs;
-mod merge3;
+mod package_manager;
 mod pr_cache;
 mod process_ext;
 mod rebase;
@@ -22,14 +26,18 @@ mod stash;
 mod submodules;
 mod system;
 mod tags;
+mod text_codec;
+mod tool_path;
 mod watch;
+mod wildmatch;
+mod workflows;
 mod workspaces;
 mod worktrees;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use std::collections::HashMap;
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Default)]
 pub struct AppState {
@@ -139,13 +147,6 @@ async fn ignore_folder(repo_path: String, folder_path: String) -> Result<(), Str
 #[tauri::command]
 async fn ignore_extension(repo_path: String, extension: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || repo::ignore_extension(&repo_path, &extension))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-async fn resolve_conflict(repo_path: String, path: String, side: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || repo::resolve_conflict(&repo_path, &path, &side))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -525,6 +526,18 @@ async fn delete_tag(repo_path: String, name: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn checkout_tag(app: AppHandle, repo_path: String, name: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !tags::tag_exists(&repo_path, &name)? {
+            git_shell::fetch_tag(&app, &repo_path, &name, &repo_path)?;
+        }
+        tags::checkout_tag(&repo_path, &name)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn push_tag(app: AppHandle, repo_path: String, name: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         git_shell::push_ref(&app, &repo_path, &name, &repo_path)
@@ -580,8 +593,64 @@ async fn update_all_submodules(app: AppHandle, repo_path: String) -> Result<(), 
 // --- blame ---
 
 #[tauri::command]
-async fn blame_file(repo_path: String, path: String) -> Result<Vec<blame::BlameLine>, String> {
-    tauri::async_runtime::spawn_blocking(move || blame::blame_file(&repo_path, &path))
+async fn blame_file(
+    repo_path: String,
+    path: String,
+    rev: Option<String>,
+) -> Result<blame::Blame, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        blame::blame_file(&repo_path, &path, rev.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+// --- .gitignore tab ---
+
+#[tauri::command]
+async fn read_gitignore(repo_path: String) -> Result<gitignore_rules::GitignoreFile, String> {
+    tauri::async_runtime::spawn_blocking(move || gitignore_rules::read(&repo_path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn write_gitignore(
+    repo_path: String,
+    content: String,
+    encoding: text_codec::Encoding,
+    expected: Option<String>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        gitignore_rules::write(&repo_path, &content, encoding, expected.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn analyze_gitignore(
+    repo_path: String,
+    content: String,
+) -> Result<gitignore_rules::Analysis, String> {
+    tauri::async_runtime::spawn_blocking(move || gitignore_rules::analyze(&repo_path, &content))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn check_ignore(
+    repo_path: String,
+    path: String,
+) -> Result<gitignore_rules::IgnoreCheck, String> {
+    tauri::async_runtime::spawn_blocking(move || gitignore_rules::check(&repo_path, &path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn untrack_files(repo_path: String, paths: Vec<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || gitignore_rules::untrack(&repo_path, &paths))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -590,9 +659,19 @@ async fn blame_file(repo_path: String, path: String) -> Result<Vec<blame::BlameL
 
 #[tauri::command]
 async fn load_repos() -> Result<Vec<config::RepoEntry>, String> {
-    tauri::async_runtime::spawn_blocking(config::load_repos)
+    tauri::async_runtime::spawn_blocking(|| config::sync_repos(None).map(|(repos, _)| repos))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// The repo list if `path`'s entry changed since it was stored, `None` otherwise.
+#[tauri::command]
+async fn sync_repo(path: String) -> Result<Option<Vec<config::RepoEntry>>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        config::sync_repos(Some(&path)).map(|(repos, changed)| changed.then_some(repos))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -604,9 +683,37 @@ async fn add_repo(path: String) -> Result<Vec<config::RepoEntry>, String> {
 
 #[tauri::command]
 async fn remove_repo(path: String) -> Result<Vec<config::RepoEntry>, String> {
-    tauri::async_runtime::spawn_blocking(move || config::remove_repo(&path))
+    tauri::async_runtime::spawn_blocking(move || {
+        let repos = config::remove_repo(&path)?;
+        workspaces::replace_repo_path(&path, None)?;
+        Ok(repos)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn find_missing_repos(paths: Vec<String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || config::find_missing(&paths))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+#[derive(serde::Serialize)]
+struct Relocated {
+    repos: Vec<config::RepoEntry>,
+    path: String,
+}
+
+#[tauri::command]
+async fn relocate_repo(old_path: String, new_path: String) -> Result<Relocated, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (repos, path) = config::relocate_repo(&old_path, &new_path)?;
+        workspaces::replace_repo_path(&old_path, Some(&path))?;
+        Ok(Relocated { repos, path })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Moves a repo's local folder to the OS trash (Recycle Bin / Trash / freedesktop trash,
@@ -793,29 +900,50 @@ async fn git_lfs_push(app: AppHandle, repo_path: String, branch: String) -> Resu
     .map_err(|e| e.to_string())?
 }
 
-// --- 3-way merge conflict view ---
+// --- merge conflict editor ---
 
 #[tauri::command]
-async fn get_conflict_sides(
+async fn get_conflict_document(
     repo_path: String,
     path: String,
-) -> Result<merge3::ConflictSides, String> {
-    tauri::async_runtime::spawn_blocking(move || merge3::get_conflict_sides(&repo_path, &path))
+) -> Result<conflict::ConflictDocument, String> {
+    tauri::async_runtime::spawn_blocking(move || conflict::load(&repo_path, &path))
         .await
         .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-async fn resolve_conflict_with_content(
+async fn save_conflict_resolution(
     repo_path: String,
     path: String,
     content: String,
-) -> Result<(), String> {
+    encoding: text_codec::Encoding,
+    expected_hash: Option<String>,
+    stage: bool,
+) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        merge3::resolve_conflict_with_content(&repo_path, &path, &content)
+        conflict::save(
+            &repo_path,
+            &path,
+            &content,
+            encoding,
+            expected_hash.as_deref(),
+            stage,
+        )
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn resolve_conflict_side(
+    repo_path: String,
+    path: String,
+    side: conflict::Side,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || conflict::resolve_side(&repo_path, &path, side))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 // --- commit signing (GPG or SSH) ---
@@ -825,13 +953,6 @@ async fn has_gpg() -> bool {
     tauri::async_runtime::spawn_blocking(signing::has_gpg)
         .await
         .unwrap_or(false)
-}
-
-#[tauri::command]
-async fn install_gpg_via_brew() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(signing::install_gpg_via_brew)
-        .await
-        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -911,7 +1032,7 @@ async fn test_signing(format: String, key: String) -> Result<(), String> {
 #[tauri::command]
 async fn github_has_ssh_signing_key(login: String, pubkey: String) -> Result<bool, String> {
     let host = github::auth::get_host()?;
-    let token = github::auth::get_token(&login)?;
+    let token = github::auth::get_token_async(&login).await?;
     Ok(github::api::has_ssh_signing_key(&host, &token, &pubkey)
         .await
         .unwrap_or(false))
@@ -920,7 +1041,7 @@ async fn github_has_ssh_signing_key(login: String, pubkey: String) -> Result<boo
 #[tauri::command]
 async fn github_has_gpg_key(login: String, key_id: String) -> Result<bool, String> {
     let host = github::auth::get_host()?;
-    let token = github::auth::get_token(&login)?;
+    let token = github::auth::get_token_async(&login).await?;
     Ok(github::api::has_gpg_key(&host, &token, &key_id)
         .await
         .unwrap_or(false))
@@ -1152,10 +1273,17 @@ async fn git_publish(app: AppHandle, repo_path: String, url: String) -> Result<(
 }
 
 #[tauri::command]
-async fn git_clone(app: AppHandle, url: String, dest: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || git_shell::clone(&app, &url, &dest, &dest))
-        .await
-        .map_err(|e| e.to_string())?
+async fn git_clone(
+    app: AppHandle,
+    url: String,
+    dest: String,
+    ssh_key_path: Option<String>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        git_shell::clone(&app, &url, &dest, ssh_key_path.as_deref(), &dest)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 // Dispatched the same way (spawn_blocking) as the git ops it cancels: if fetch/pull/push are
@@ -1232,6 +1360,38 @@ async fn checkout_pull_request(
     .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn checkout_pull_request_branch(
+    app: AppHandle,
+    repo_path: String,
+    number: u64,
+    head_ref: String,
+    head_sha: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        git_shell::checkout_pull_request_branch(
+            &app, &repo_path, number, &head_ref, &head_sha, &repo_path,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn expected_pr_workflows(
+    repo_path: String,
+    head_sha: String,
+    base_sha: String,
+    head_ref: String,
+    base_ref: String,
+) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        workflows::expected_for_pr(&repo_path, &head_sha, &base_sha, &head_ref, &base_ref)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 // --- github: auth ---
 
 #[tauri::command]
@@ -1291,13 +1451,9 @@ async fn github_update_account_identity(
 
 #[tauri::command]
 async fn github_has_token(login: String) -> bool {
-    tauri::async_runtime::spawn_blocking(move || {
-        let has = github::auth::has_token(&login);
-        println!("github_has_token({}): {}", login, has);
-        has
-    })
-    .await
-    .unwrap_or(false)
+    tauri::async_runtime::spawn_blocking(move || github::auth::has_token(&login))
+        .await
+        .unwrap_or(false)
 }
 
 #[tauri::command]
@@ -1324,12 +1480,12 @@ async fn github_poll_device_flow(
 
 // --- github: pull requests ---
 
-fn github_resolve(
+async fn github_resolve(
     repo_path: &str,
     login: &str,
 ) -> Result<(String, String, String, String), String> {
     let host = github::auth::get_host()?;
-    let token = github::auth::get_token(login)?;
+    let token = github::auth::get_token_async(login).await?;
     let (owner, repo) = config::remote_owner_repo(repo_path)
         .ok_or("repository has no GitHub-style origin remote")?;
     Ok((host, token, owner, repo))
@@ -1384,14 +1540,57 @@ async fn github_list_pull_requests(
     login: String,
     state: String,
     page: u32,
+    background: Option<bool>,
 ) -> Result<Vec<github::api::PullRequest>, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
-    let prs = github::api::list_pull_requests(&host, &token, &owner, &repo, &state, page).await?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    let prs = github::quota::with_priority(
+        background,
+        github::api::list_pull_requests(&host, &token, &owner, &repo, &state, page),
+    )
+    .await?;
     if let Ok(key) = cache_key(&repo_path) {
         let list = prs.clone();
         cache_write(move || pr_cache::upsert_pr_list(&key, &list)).await;
     }
     Ok(prs)
+}
+
+#[tauri::command]
+async fn github_pr_fingerprints(
+    repo_path: String,
+    login: String,
+    background: Option<bool>,
+) -> Result<github::fingerprint::PrFingerprints, String> {
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    github::quota::with_priority(
+        background,
+        github::fingerprint::list_pr_fingerprints(&host, &token, &owner, &repo),
+    )
+    .await
+}
+
+/// Follows GitHub's own change events for one PR, replacing the one followed before.
+#[tauri::command]
+async fn github_watch_pull_request(
+    repo_path: String,
+    login: String,
+    number: u64,
+) -> Result<(), String> {
+    let (host, _, owner, repo) = github_resolve(&repo_path, &login).await?;
+    github::pr_events::watch(github::pr_events::Target {
+        repo_path,
+        login,
+        host,
+        owner,
+        repo,
+        number,
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn github_unwatch_pull_request() {
+    github::pr_events::unwatch();
 }
 
 #[tauri::command]
@@ -1413,9 +1612,14 @@ async fn github_get_pull_request(
     repo_path: String,
     login: String,
     number: u64,
+    background: Option<bool>,
 ) -> Result<github::api::PullRequest, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
-    github::api::get_pull_request(&host, &token, &owner, &repo, number).await
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    github::quota::with_priority(
+        background,
+        github::api::get_pull_request(&host, &token, &owner, &repo, number),
+    )
+    .await
 }
 
 #[tauri::command]
@@ -1428,7 +1632,7 @@ async fn github_create_pull_request(
     body: String,
     draft: bool,
 ) -> Result<github::api::PullRequest, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::create_pull_request(
         &host, &token, &owner, &repo, &title, &head, &base, &body, draft,
     )
@@ -1442,7 +1646,7 @@ async fn github_update_pull_request_base(
     number: u64,
     base: String,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::update_pull_request_base(&host, &token, &owner, &repo, number, &base).await
 }
 
@@ -1453,7 +1657,7 @@ async fn github_update_pull_request_body(
     number: u64,
     body: String,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::update_pull_request_body(&host, &token, &owner, &repo, number, &body).await
 }
 
@@ -1463,7 +1667,7 @@ async fn github_close_pull_request(
     login: String,
     number: u64,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::close_pull_request(&host, &token, &owner, &repo, number).await
 }
 
@@ -1473,7 +1677,7 @@ async fn github_reopen_pull_request(
     login: String,
     number: u64,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::reopen_pull_request(&host, &token, &owner, &repo, number).await
 }
 
@@ -1484,7 +1688,7 @@ async fn github_lock_conversation(
     number: u64,
     lock_reason: Option<String>,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::lock_conversation(&host, &token, &owner, &repo, number, lock_reason.as_deref())
         .await
 }
@@ -1495,7 +1699,7 @@ async fn github_unlock_conversation(
     login: String,
     number: u64,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::unlock_conversation(&host, &token, &owner, &repo, number).await
 }
 
@@ -1505,7 +1709,7 @@ async fn github_update_pull_request_branch(
     login: String,
     number: u64,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::update_pull_request_branch(&host, &token, &owner, &repo, number).await
 }
 
@@ -1516,7 +1720,7 @@ async fn github_compare_pull_request_base(
     base: String,
     head: String,
 ) -> Result<github::api::CompareResult, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::compare_commits(&host, &token, &owner, &repo, &base, &head).await
 }
 
@@ -1525,7 +1729,7 @@ async fn github_list_labels(
     repo_path: String,
     login: String,
 ) -> Result<Vec<github::api::Label>, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::list_labels(&host, &token, &owner, &repo).await
 }
 
@@ -1534,7 +1738,7 @@ async fn github_list_assignable_users(
     repo_path: String,
     login: String,
 ) -> Result<Vec<github::api::AssignableUser>, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::list_assignable_users(&host, &token, &owner, &repo).await
 }
 
@@ -1545,7 +1749,7 @@ async fn github_add_labels(
     number: u64,
     labels: Vec<String>,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::add_labels(&host, &token, &owner, &repo, number, &labels).await
 }
 
@@ -1556,7 +1760,7 @@ async fn github_add_assignees(
     number: u64,
     assignees: Vec<String>,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::add_assignees(&host, &token, &owner, &repo, number, &assignees).await
 }
 
@@ -1567,7 +1771,7 @@ async fn github_remove_assignees(
     number: u64,
     assignees: Vec<String>,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::remove_assignees(&host, &token, &owner, &repo, number, &assignees).await
 }
 
@@ -1578,7 +1782,7 @@ async fn github_remove_label(
     number: u64,
     name: String,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::remove_label(&host, &token, &owner, &repo, number, &name).await
 }
 
@@ -1590,7 +1794,7 @@ async fn github_request_reviewers(
     reviewers: Vec<String>,
     team_reviewers: Vec<String>,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::request_reviewers(
         &host,
         &token,
@@ -1608,7 +1812,7 @@ async fn github_list_repo_teams(
     repo_path: String,
     login: String,
 ) -> Result<Vec<github::api::Team>, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::list_repo_teams(&host, &token, &owner, &repo).await
 }
 
@@ -1620,7 +1824,7 @@ async fn github_remove_requested_reviewers(
     reviewers: Vec<String>,
     team_reviewers: Vec<String>,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::remove_requested_reviewers(
         &host,
         &token,
@@ -1638,7 +1842,7 @@ async fn github_list_milestones(
     repo_path: String,
     login: String,
 ) -> Result<Vec<github::api::Milestone>, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::list_milestones(&host, &token, &owner, &repo).await
 }
 
@@ -1649,7 +1853,7 @@ async fn github_set_milestone(
     number: u64,
     milestone: u64,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::set_milestone(&host, &token, &owner, &repo, number, milestone).await
 }
 
@@ -1659,7 +1863,7 @@ async fn github_clear_milestone(
     login: String,
     number: u64,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::clear_milestone(&host, &token, &owner, &repo, number).await
 }
 
@@ -1668,7 +1872,7 @@ async fn github_list_projects(
     repo_path: String,
     login: String,
 ) -> Result<Vec<github::api::Project>, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::list_projects(&host, &token, &owner, &repo).await
 }
 
@@ -1679,7 +1883,7 @@ async fn github_add_pull_request_to_project(
     number: u64,
     project_id: String,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::add_pull_request_to_project(&host, &token, &owner, &repo, number, &project_id)
         .await
 }
@@ -1689,9 +1893,14 @@ async fn github_list_check_runs(
     repo_path: String,
     login: String,
     sha: String,
+    background: Option<bool>,
 ) -> Result<Vec<github::api::CheckRun>, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
-    let runs = github::api::list_check_runs(&host, &token, &owner, &repo, &sha).await?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    let runs = github::quota::with_priority(
+        background,
+        github::api::list_check_runs(&host, &token, &owner, &repo, &sha),
+    )
+    .await?;
     if let Ok(key) = cache_key(&repo_path) {
         let (s, to_cache) = (sha.clone(), runs.clone());
         cache_write(move || pr_cache::upsert_check_runs(&key, &s, &to_cache)).await;
@@ -1718,6 +1927,7 @@ async fn github_list_pull_request_commits(
     number: u64,
     head_sha: String,
     page: u32,
+    background: Option<bool>,
 ) -> Result<Vec<github::api::PullRequestCommit>, String> {
     // Only the first page is mirrored to the SQLite cache — later pages are fetched live only,
     // same convention `usePullRequestList`'s own cached-seed step already uses (it only seeds
@@ -1737,9 +1947,12 @@ async fn github_list_pull_request_commits(
         }
     }
 
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
-    let commits = github::api::list_pull_request_commits_for_display(
-        &host, &token, &owner, &repo, number, page,
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    let commits = github::quota::with_priority(
+        background,
+        github::api::list_pull_request_commits_for_display(
+            &host, &token, &owner, &repo, number, page,
+        ),
     )
     .await?;
     if page == 1 {
@@ -1769,7 +1982,7 @@ async fn github_get_commit_diff_files(
     login: String,
     sha: String,
 ) -> Result<Vec<(String, String, diff::FileDiff)>, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::get_commit_diff_files(&host, &token, &owner, &repo, &sha).await
 }
 
@@ -1822,14 +2035,14 @@ async fn github_get_commit_verification(
     login: String,
     sha: String,
 ) -> Result<github::api::CommitVerification, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::get_commit_verification(&host, &token, &owner, &repo, &sha).await
 }
 
 #[tauri::command]
 async fn github_list_user_repos(login: String) -> Result<Vec<github::api::GitHubRepo>, String> {
     let host = github::auth::get_host()?;
-    let token = github::auth::get_token(&login)?;
+    let token = github::auth::get_token_async(&login).await?;
     github::api::list_user_repos(&host, &token).await
 }
 
@@ -1841,7 +2054,7 @@ async fn github_create_repo(
     private: bool,
 ) -> Result<github::api::GitHubRepo, String> {
     let host = github::auth::get_host()?;
-    let token = github::auth::get_token(&login)?;
+    let token = github::auth::get_token_async(&login).await?;
     github::api::create_repo(&host, &token, &name, description.as_deref(), private).await
 }
 
@@ -1875,7 +2088,7 @@ async fn github_merge_pull_request(
     commit_message: Option<String>,
     sha: Option<String>,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::merge_pull_request(
         &host,
         &token,
@@ -1907,7 +2120,7 @@ async fn github_delete_remote_branch(
     login: String,
     branch: String,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::delete_branch(&host, &token, &owner, &repo, &branch).await
 }
 
@@ -1917,7 +2130,7 @@ async fn github_find_user_avatar_by_email(
     login: String,
     email: String,
 ) -> Result<Option<String>, String> {
-    let (host, token, _owner, _repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, _owner, _repo) = github_resolve(&repo_path, &login).await?;
     github::api::find_user_avatar_by_email(&host, &token, &email).await
 }
 
@@ -1927,7 +2140,7 @@ async fn github_get_repo_merge_settings(
     login: String,
     base_ref: String,
 ) -> Result<github::api::RepoMergeSettings, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::get_repo_merge_settings(&host, &token, &owner, &repo, &base_ref).await
 }
 
@@ -1937,7 +2150,7 @@ async fn github_branch_protection_requirements(
     login: String,
     branch: String,
 ) -> Result<github::api::BranchProtectionRequirements, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     Ok(github::api::branch_protection_requirements(&host, &token, &owner, &repo, &branch).await)
 }
 
@@ -1947,6 +2160,7 @@ async fn github_list_pull_request_files(
     login: String,
     number: u64,
     head_sha: String,
+    background: Option<bool>,
 ) -> Result<Vec<(String, String, diff::FileDiff)>, String> {
     if let Ok(key) = cache_key(&repo_path) {
         let (lookup_key, sha) = (key.clone(), head_sha.clone());
@@ -1960,8 +2174,12 @@ async fn github_list_pull_request_files(
         }
     }
 
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
-    let files = github::api::list_pull_request_files(&host, &token, &owner, &repo, number).await?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    let files = github::quota::with_priority(
+        background,
+        github::api::list_pull_request_files(&host, &token, &owner, &repo, number),
+    )
+    .await?;
     if let Ok(key) = cache_key(&repo_path) {
         let (sha, to_cache) = (head_sha.clone(), files.clone());
         cache_write(move || pr_cache::upsert_files(&key, number, &sha, &to_cache)).await;
@@ -1977,7 +2195,7 @@ async fn github_get_pull_request_image_diff(
     base_sha: String,
     head_sha: String,
 ) -> Result<image_diff::ImageDiff, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::get_pull_request_image_diff(
         &host, &token, &owner, &repo, &path, &base_sha, &head_sha,
     )
@@ -1989,9 +2207,14 @@ async fn github_list_review_comments(
     repo_path: String,
     login: String,
     number: u64,
+    background: Option<bool>,
 ) -> Result<Vec<github::api::ReviewComment>, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
-    let comments = github::api::list_review_comments(&host, &token, &owner, &repo, number).await?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    let comments = github::quota::with_priority(
+        background,
+        github::api::list_review_comments(&host, &token, &owner, &repo, number),
+    )
+    .await?;
     if let Ok(key) = cache_key(&repo_path) {
         let to_cache = comments.clone();
         cache_write(move || pr_cache::upsert_comments(&key, number, &to_cache)).await;
@@ -2087,7 +2310,7 @@ async fn github_reply_to_review_comment(
     in_reply_to: u64,
     body: String,
 ) -> Result<github::api::ReviewComment, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::reply_to_review_comment(&host, &token, &owner, &repo, number, in_reply_to, &body)
         .await
 }
@@ -2104,7 +2327,7 @@ async fn github_create_review_comment(
     side: String,
     body: String,
 ) -> Result<github::api::ReviewComment, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::create_review_comment(
         &host, &token, &owner, &repo, number, &commit_id, &path, line, &side, &body,
     )
@@ -2116,9 +2339,14 @@ async fn github_list_relevant_timeline_events(
     repo_path: String,
     login: String,
     number: u64,
+    background: Option<bool>,
 ) -> Result<Vec<github::api::IssueTimelineEvent>, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
-    github::api::list_relevant_timeline_events(&host, &token, &owner, &repo, number).await
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    github::quota::with_priority(
+        background,
+        github::api::list_relevant_timeline_events(&host, &token, &owner, &repo, number),
+    )
+    .await
 }
 
 #[tauri::command]
@@ -2127,10 +2355,14 @@ async fn github_list_issue_comments(
     login: String,
     number: u64,
     page: u32,
+    background: Option<bool>,
 ) -> Result<Vec<github::api::IssueComment>, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
-    let comments =
-        github::api::list_issue_comments(&host, &token, &owner, &repo, number, page).await?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    let comments = github::quota::with_priority(
+        background,
+        github::api::list_issue_comments(&host, &token, &owner, &repo, number, page),
+    )
+    .await?;
     // Only page 1 is mirrored to the SQLite cache — see `github_list_pull_request_commits`'s
     // identical reasoning.
     if page == 1 {
@@ -2161,7 +2393,7 @@ async fn github_create_issue_comment(
     number: u64,
     body: String,
 ) -> Result<github::api::IssueComment, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::create_issue_comment(&host, &token, &owner, &repo, number, &body).await
 }
 
@@ -2171,7 +2403,7 @@ async fn github_delete_issue_comment(
     login: String,
     comment_id: u64,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::delete_issue_comment(&host, &token, &owner, &repo, comment_id).await
 }
 
@@ -2181,9 +2413,14 @@ async fn github_list_reviews(
     login: String,
     number: u64,
     page: u32,
+    background: Option<bool>,
 ) -> Result<Vec<github::api::Review>, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
-    let reviews = github::api::list_reviews(&host, &token, &owner, &repo, number, page).await?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    let reviews = github::quota::with_priority(
+        background,
+        github::api::list_reviews(&host, &token, &owner, &repo, number, page),
+    )
+    .await?;
     // Only page 1 is mirrored to the SQLite cache — see `github_list_pull_request_commits`'s
     // identical reasoning.
     if page == 1 {
@@ -2212,7 +2449,7 @@ async fn github_submit_review(
     event: String,
     body: String,
 ) -> Result<github::api::Review, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::submit_review(&host, &token, &owner, &repo, number, &event, &body).await
 }
 
@@ -2222,7 +2459,7 @@ async fn github_list_review_threads(
     login: String,
     number: u64,
 ) -> Result<Vec<github::api::ReviewThread>, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::list_review_threads(&host, &token, &owner, &repo, number).await
 }
 
@@ -2232,7 +2469,7 @@ async fn github_resolve_review_thread(
     login: String,
     thread_id: String,
 ) -> Result<(), String> {
-    let (host, token, ..) = github_resolve(&repo_path, &login)?;
+    let (host, token, ..) = github_resolve(&repo_path, &login).await?;
     github::api::resolve_review_thread(&host, &token, &thread_id).await
 }
 
@@ -2242,7 +2479,7 @@ async fn github_unresolve_review_thread(
     login: String,
     thread_id: String,
 ) -> Result<(), String> {
-    let (host, token, ..) = github_resolve(&repo_path, &login)?;
+    let (host, token, ..) = github_resolve(&repo_path, &login).await?;
     github::api::unresolve_review_thread(&host, &token, &thread_id).await
 }
 
@@ -2252,7 +2489,7 @@ async fn github_list_viewed_files(
     login: String,
     number: u64,
 ) -> Result<Vec<(String, String)>, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::list_viewed_files(&host, &token, &owner, &repo, number).await
 }
 
@@ -2263,7 +2500,7 @@ async fn github_mark_file_viewed(
     number: u64,
     path: String,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::mark_file_as_viewed(&host, &token, &owner, &repo, number, &path).await
 }
 
@@ -2274,7 +2511,7 @@ async fn github_unmark_file_viewed(
     number: u64,
     path: String,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::unmark_file_as_viewed(&host, &token, &owner, &repo, number, &path).await
 }
 
@@ -2283,7 +2520,7 @@ async fn github_list_repo_issues(
     repo_path: String,
     login: String,
 ) -> Result<Vec<github::api::IssueSummary>, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::list_repo_issues(&host, &token, &owner, &repo).await
 }
 
@@ -2293,8 +2530,101 @@ async fn github_list_closing_issues(
     login: String,
     number: u64,
 ) -> Result<Vec<github::api::ClosingIssueRef>, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::list_closing_issues(&host, &token, &owner, &repo, number).await
+}
+
+// --- github: CI check details and releases ---
+
+#[tauri::command]
+async fn github_get_check_detail(
+    repo_path: String,
+    login: String,
+    check_url: String,
+) -> Result<github::actions::CheckDetail, String> {
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    github::actions::get_check_detail(&host, &token, &owner, &repo, &check_url).await
+}
+
+#[tauri::command]
+async fn github_get_job_log(
+    repo_path: String,
+    login: String,
+    job_id: String,
+) -> Result<github::actions::JobLog, String> {
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    github::actions::get_job_log(&host, &token, &owner, &repo, &job_id).await
+}
+
+#[tauri::command]
+async fn github_rerun_failed_jobs(
+    repo_path: String,
+    login: String,
+    run_id: String,
+) -> Result<(), String> {
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    github::actions::rerun_failed_jobs(&host, &token, &owner, &repo, &run_id).await
+}
+
+#[tauri::command]
+async fn github_list_releases(
+    repo_path: String,
+    login: String,
+    page: u32,
+) -> Result<github::releases::ReleasePage, String> {
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    let releases = github::releases::list_releases(&host, &token, &owner, &repo, page).await?;
+    if page == 1 {
+        if let Ok(key) = cache_key(&repo_path) {
+            let list = releases.releases.clone();
+            cache_write(move || pr_cache::upsert_releases(&key, &list)).await;
+        }
+    }
+    Ok(releases)
+}
+
+#[tauri::command]
+async fn get_cached_releases(repo_path: String) -> Vec<github::releases::Release> {
+    let Ok(key) = cache_key(&repo_path) else {
+        return Vec::new();
+    };
+    tauri::async_runtime::spawn_blocking(move || pr_cache::get_cached_releases(&key))
+        .await
+        .unwrap_or(Ok(Vec::new()))
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn github_get_release_commit(
+    repo_path: String,
+    login: String,
+    reference: String,
+) -> Result<github::releases::ReleaseCommit, String> {
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    github::releases::get_release_commit(&host, &token, &owner, &repo, &reference).await
+}
+
+#[tauri::command]
+async fn github_download_release_asset(
+    repo_path: String,
+    login: String,
+    asset_id: String,
+    dest: String,
+) -> Result<(), String> {
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    // Writes to disk while it streams, so the whole download lives on the blocking pool.
+    tauri::async_runtime::spawn_blocking(move || {
+        tauri::async_runtime::block_on(github::releases::download_asset(
+            &host,
+            &token,
+            &owner,
+            &repo,
+            &asset_id,
+            std::path::Path::new(&dest),
+        ))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 // --- github: issues (Issues tab) ---
@@ -2305,9 +2635,14 @@ async fn github_list_issues(
     login: String,
     state: String,
     page: u32,
+    background: Option<bool>,
 ) -> Result<Vec<github::api::Issue>, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
-    let issues = github::api::list_issues(&host, &token, &owner, &repo, &state, page).await?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    let issues = github::quota::with_priority(
+        background,
+        github::api::list_issues(&host, &token, &owner, &repo, &state, page),
+    )
+    .await?;
     if let Ok(key) = cache_key(&repo_path) {
         let list = issues.clone();
         cache_write(move || pr_cache::upsert_issue_list(&key, &list)).await;
@@ -2331,9 +2666,14 @@ async fn github_get_issue(
     repo_path: String,
     login: String,
     number: u64,
+    background: Option<bool>,
 ) -> Result<github::api::Issue, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
-    github::api::get_issue(&host, &token, &owner, &repo, number).await
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
+    github::quota::with_priority(
+        background,
+        github::api::get_issue(&host, &token, &owner, &repo, number),
+    )
+    .await
 }
 
 #[tauri::command]
@@ -2346,7 +2686,7 @@ async fn github_create_issue(
     assignees: Vec<String>,
     milestone: Option<u64>,
 ) -> Result<github::api::Issue, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     let issue = github::api::create_issue(&host, &token, &owner, &repo, &title, &body).await?;
     if !labels.is_empty() {
         github::api::add_labels(&host, &token, &owner, &repo, issue.number, &labels).await?;
@@ -2370,7 +2710,7 @@ async fn github_upload_attachment(
     content_type: String,
     data: Vec<u8>,
 ) -> Result<String, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::upload_attachment(&host, &token, &owner, &repo, &filename, &content_type, data)
         .await
 }
@@ -2382,7 +2722,7 @@ async fn github_update_issue_body(
     number: u64,
     body: String,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::update_issue_body(&host, &token, &owner, &repo, number, &body).await
 }
 
@@ -2410,7 +2750,7 @@ async fn github_close_issue(
     number: u64,
     state_reason: Option<String>,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::close_issue(
         &host,
         &token,
@@ -2426,7 +2766,7 @@ async fn github_close_issue(
 
 #[tauri::command]
 async fn github_reopen_issue(repo_path: String, login: String, number: u64) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::reopen_issue(&host, &token, &owner, &repo, number).await?;
     cache_write_issue(&repo_path, &host, &token, &owner, &repo, number).await;
     Ok(())
@@ -2439,7 +2779,7 @@ async fn github_add_issue_to_project(
     number: u64,
     project_id: String,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::add_issue_to_project(&host, &token, &owner, &repo, number, &project_id).await
 }
 
@@ -2449,7 +2789,7 @@ async fn github_get_issue_relationships(
     login: String,
     number: u64,
 ) -> Result<github::api::IssueRelationships, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::get_issue_relationships(&host, &token, &owner, &repo, number).await
 }
 
@@ -2460,7 +2800,7 @@ async fn github_add_sub_issue(
     parent_number: u64,
     child_number: u64,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::add_sub_issue(&host, &token, &owner, &repo, parent_number, child_number).await
 }
 
@@ -2471,7 +2811,7 @@ async fn github_remove_sub_issue(
     parent_number: u64,
     child_number: u64,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::remove_sub_issue(&host, &token, &owner, &repo, parent_number, child_number).await
 }
 
@@ -2482,7 +2822,7 @@ async fn github_add_blocked_by(
     number: u64,
     blocking_number: u64,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::add_blocked_by(&host, &token, &owner, &repo, number, blocking_number).await
 }
 
@@ -2493,7 +2833,7 @@ async fn github_remove_blocked_by(
     number: u64,
     blocking_number: u64,
 ) -> Result<(), String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::remove_blocked_by(&host, &token, &owner, &repo, number, blocking_number).await
 }
 
@@ -2505,7 +2845,7 @@ async fn github_create_linked_branch(
     base_branch: String,
     name: String,
 ) -> Result<github::api::LinkedBranch, String> {
-    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
     github::api::create_linked_branch(&host, &token, &owner, &repo, number, &base_branch, &name)
         .await
 }
@@ -2516,7 +2856,7 @@ async fn github_delete_linked_branch(
     linked_branch_id: String,
 ) -> Result<(), String> {
     let host = github::auth::get_host()?;
-    let token = github::auth::get_token(&login)?;
+    let token = github::auth::get_token_async(&login).await?;
     github::api::delete_linked_branch(&host, &token, &linked_branch_id).await
 }
 
@@ -2653,6 +2993,7 @@ async fn stop_watch(app: AppHandle, repo_path: String) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    tool_path::extend_process_path();
     tauri::Builder::default()
         .manage(AppState::default())
         .plugin(tauri_plugin_opener::init())
@@ -2661,6 +3002,10 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(|_app| {
+            let handle = _app.handle().clone();
+            github::events::set_notifier(move |event, payload| {
+                let _ = handle.emit(event, payload);
+            });
             #[cfg(target_os = "macos")]
             {
                 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -2797,20 +3142,17 @@ pub fn run() {
 
                 _app.set_menu(menu)?;
 
-                _app.on_menu_event(move |app_handle, event| {
-                    use tauri::Emitter;
-                    match event.id.as_ref() {
-                        "settings" | "add_repo" | "fetch" | "pull" | "push" | "branch_switcher"
-                        | "create_pr" => {
-                            let _ = app_handle.emit("menu-event", event.id.as_ref());
-                        }
-                        "close_window" => {
-                            if let Some(window) = app_handle.get_webview_window("main") {
-                                let _ = window.close();
-                            }
-                        }
-                        _ => {}
+                _app.on_menu_event(move |app_handle, event| match event.id.as_ref() {
+                    "settings" | "add_repo" | "fetch" | "pull" | "push" | "branch_switcher"
+                    | "create_pr" => {
+                        let _ = app_handle.emit("menu-event", event.id.as_ref());
                     }
+                    "close_window" => {
+                        if let Some(window) = app_handle.get_webview_window("main") {
+                            let _ = window.close();
+                        }
+                    }
+                    _ => {}
                 });
             }
             Ok(())
@@ -2830,7 +3172,6 @@ pub fn run() {
             add_to_gitignore,
             ignore_folder,
             ignore_extension,
-            resolve_conflict,
             read_working_file,
             stage_hunk,
             stage_hunk_lines,
@@ -2880,6 +3221,9 @@ pub fn run() {
             update_submodule,
             update_all_submodules,
             load_repos,
+            sync_repo,
+            find_missing_repos,
+            relocate_repo,
             add_repo,
             remove_repo,
             move_repo_to_trash,
@@ -2902,10 +3246,18 @@ pub fn run() {
             check_lfs_files,
             git_lfs_pull,
             git_lfs_push,
-            get_conflict_sides,
-            resolve_conflict_with_content,
+            read_gitignore,
+            write_gitignore,
+            analyze_gitignore,
+            check_ignore,
+            untrack_files,
+            get_conflict_document,
+            save_conflict_resolution,
+            resolve_conflict_side,
             has_gpg,
-            install_gpg_via_brew,
+            package_manager::get_install_plan,
+            package_manager::install_tool,
+            package_manager::has_lfs_binary,
             list_gpg_keys,
             generate_gpg_key,
             generate_ssh_signing_key,
@@ -2941,9 +3293,13 @@ pub fn run() {
             get_upstream_ahead_behind,
             sync_upstream,
             checkout_pull_request,
+            checkout_pull_request_branch,
+            expected_pr_workflows,
             path_exists,
             open_in_terminal,
             open_in_editor,
+            editor_cli::get_editor_cli_status,
+            editor_cli::install_editor_cli,
             get_app_icon,
             get_repo_icon,
             get_settings,
@@ -3045,6 +3401,17 @@ pub fn run() {
             github_create_review_comment,
             github_reply_to_review_comment,
             github_list_check_runs,
+            github_get_check_detail,
+            github_get_job_log,
+            github_rerun_failed_jobs,
+            github_list_releases,
+            get_cached_releases,
+            github_get_release_commit,
+            github_download_release_asset,
+            checkout_tag,
+            github_pr_fingerprints,
+            github_watch_pull_request,
+            github_unwatch_pull_request,
             get_cached_check_runs,
             cache_avatar,
             get_cached_avatar,

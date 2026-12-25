@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import {
   useInfiniteQuery,
   useMutation,
@@ -9,10 +10,13 @@ import { toast } from "sonner";
 import { api } from "@/lib/tauri";
 import { queryKeys } from "@/lib/queryKeys";
 import { useNetworkStore } from "@/store/useNetworkStore";
-import { isBrokenTokenError, useGitHubStore } from "@/store/useGitHubStore";
+import { useGitHubStore } from "@/store/useGitHubStore";
+import { brokenReasonOf, isBrokenTokenError } from "@/lib/githubAuth";
 import { useRepoStore } from "@/store/useRepoStore";
 import type { PRFilter } from "@/store/usePRStore";
 import type { BranchInfo, PullRequest, PullRequestFile, ReviewComment } from "@/lib/types";
+import { isBackgroundFetch } from "@/lib/pollPriority";
+import { retryUnlessRateLimited } from "@/lib/rateLimit";
 
 const PR_PAGE_SIZE = 50;
 
@@ -22,9 +26,12 @@ export function usePullRequestList(
   filter: PRFilter,
 ) {
   const queryClient = useQueryClient();
+  const signedOut = useGitHubStore((s) => s.brokenLogin !== null && s.brokenLogin === login);
+  const queryKey = queryKeys.prList(repoPath ?? "", login ?? "", filter);
   const query = useInfiniteQuery({
-    queryKey: queryKeys.prList(repoPath ?? "", login ?? "", filter),
+    queryKey,
     queryFn: async ({ pageParam }) => {
+      const background = isBackgroundFetch(queryKey);
       if (!repoPath || !login) throw new Error("usePullRequestList: query ran while disabled");
       // Seed the first page from the local mirror for an instant paint (no spinner) while the
       // live fetch below is still in flight, replaced once that resolves. A failure reading the
@@ -52,26 +59,33 @@ export function usePullRequestList(
         throw new Error("Skipping GitHub request: already offline.");
       }
       try {
-        const pulls = await api.githubListPullRequests(repoPath, login, filter, pageParam);
+        const pulls = await api.githubListPullRequests(
+          repoPath,
+          login,
+          filter,
+          pageParam,
+          background,
+        );
         useNetworkStore.getState().noteSuccess();
-        useGitHubStore.getState().setBrokenLogin(null);
         return pulls;
       } catch (err) {
         const message = String(err);
         useNetworkStore.getState().noteError(message);
-        if (isBrokenTokenError(message)) useGitHubStore.getState().setBrokenLogin(login);
+        if (isBrokenTokenError(message)) {
+          useGitHubStore.getState().markBroken(login, brokenReasonOf(message));
+        }
         throw err;
       }
     },
     initialPageParam: 1,
     getNextPageParam: (lastPage, allPages) =>
       lastPage.length === PR_PAGE_SIZE ? allPages.length + 1 : undefined,
-    enabled: !!repoPath && !!login,
+    enabled: !!repoPath && !!login && !signedOut,
     // Not `false`: right as connectivity comes back (e.g. the `online` event firing before DNS
     // is actually usable again), the first refetch attempt can still fail — one retry with the
     // library's default backoff lets that self-heal instead of leaving a stale error on screen
     // until the user manually switches tabs/repos.
-    retry: 1,
+    retry: retryUnlessRateLimited,
   });
   const pulls: PullRequest[] = query.data?.pages.flat() ?? [];
   return { ...query, pulls };
@@ -89,9 +103,21 @@ export function usePullRequestDetail(
   headSha: string | null,
 ) {
   const queryClient = useQueryClient();
+  const queryKey = queryKeys.prDetail(repoPath ?? "", login ?? "", number ?? -1);
+  // The files belong to a head commit that isn't part of the key: a change check may refetch
+  // before the new sha has reached this hook, so refetch once it has.
+  const seenHead = useRef(headSha);
+  useEffect(() => {
+    if (seenHead.current === headSha) return;
+    seenHead.current = headSha;
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.prDetail(repoPath ?? "", login ?? "", number ?? -1),
+    });
+  }, [headSha, repoPath, login, number, queryClient]);
   return useQuery({
-    queryKey: queryKeys.prDetail(repoPath ?? "", login ?? "", number ?? -1),
+    queryKey,
     queryFn: async (): Promise<PullRequestDetail> => {
+      const background = isBackgroundFetch(queryKey);
       if (!repoPath || !login || number === null)
         throw new Error("usePullRequestDetail: query ran while disabled");
       // Seed from the local mirror for an instant paint (whatever's cached, even if stale) while
@@ -118,8 +144,8 @@ export function usePullRequestDetail(
       }
       try {
         const [files, comments] = await Promise.all([
-          api.githubListPullRequestFiles(repoPath, login, number, headSha ?? ""),
-          api.githubListReviewComments(repoPath, login, number),
+          api.githubListPullRequestFiles(repoPath, login, number, headSha ?? "", background),
+          api.githubListReviewComments(repoPath, login, number, background),
         ]);
         useNetworkStore.getState().noteSuccess();
         return { files, comments };
@@ -319,5 +345,3 @@ export function useReplyToReviewComment(
     onError: (err) => toast.error(String(err)),
   });
 }
-
-export { isBrokenTokenError };

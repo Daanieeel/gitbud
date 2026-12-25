@@ -156,7 +156,7 @@ export function InteractiveRebaseDialog({ baseOid, onOpenChange }: InteractiveRe
               <button
                 onClick={() => cycleAction(index)}
                 className={cn(
-                  "w-16 shrink-0 rounded px-1.5 py-0.5 text-center text-xs font-medium uppercase",
+                  "w-16 shrink-0 rounded px-1.5 py-0.5 text-center text-xs font-medium",
                   row.action === "pick" && "bg-accent-green/20 text-accent-green",
                   row.action === "squash" && "bg-accent-yellow/20 text-accent-yellow",
                   row.action === "fixup" && "bg-accent-purple/20 text-accent-purple",

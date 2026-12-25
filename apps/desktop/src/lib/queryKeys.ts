@@ -5,6 +5,9 @@
 // what the fs-watcher's `repo-changed` event uses instead of a hand-maintained refresh list.
 export const queryKeys = {
   workspaces: ["workspaces"] as const,
+  installPlan: (tool: string) => ["install-plan", tool] as const,
+  editorCli: (editorId: string) => ["editor-cli", editorId] as const,
+  lfsBinary: ["lfs-binary"] as const,
   customEditorIcon: (appPath: string) => ["custom-editor-icon", appPath] as const,
 
   repo: (repoPath: string) => ["repo", repoPath] as const,
@@ -28,10 +31,18 @@ export const queryKeys = {
   commitFiles: (repoPath: string, oid: string) => ["repo", repoPath, "commit-files", oid] as const,
   commitFileDiff: (repoPath: string, oid: string, path: string) =>
     ["repo", repoPath, "commit-file-diff", oid, path] as const,
+  conflict: (repoPath: string, path: string) => ["repo", repoPath, "conflict", path] as const,
+  blame: (repoPath: string, path: string, rev: string | null) =>
+    ["repo", repoPath, "blame", path, rev] as const,
+  gitignore: (repoPath: string) => ["repo", repoPath, "gitignore"] as const,
+  gitignoreAnalysis: (repoPath: string, content: string) =>
+    ["repo", repoPath, "gitignore-analysis", content] as const,
   reflog: (repoPath: string) => ["repo", repoPath, "reflog"] as const,
   tags: (repoPath: string) => ["repo", repoPath, "tags"] as const,
   worktrees: (repoPath: string) => ["repo", repoPath, "worktrees"] as const,
   submodules: (repoPath: string) => ["repo", repoPath, "submodules"] as const,
+  expectedWorkflows: (repoPath: string, headSha: string, baseRef: string) =>
+    ["repo", repoPath, "expected-workflows", headSha, baseRef] as const,
   hasLfs: (repoPath: string) => ["repo", repoPath, "has-lfs"] as const,
 
   // GitHub/PR domain — keyed by (repoPath, login) rather than nested under "repo" since login
@@ -74,6 +85,17 @@ export const queryKeys = {
   prArchived: (repoPath: string, number: number) => ["pr-archived", repoPath, number] as const,
   compare: (repoPath: string, login: string, base: string, head: string) =>
     ["pr-compare", repoPath, login, base, head] as const,
+
+  // CI check details.
+  ciCheck: (repoPath: string, login: string, checkUrl: string) =>
+    ["ci-check", repoPath, login, checkUrl] as const,
+  ciJobLog: (repoPath: string, login: string, jobId: string) =>
+    ["ci-job-log", repoPath, login, jobId] as const,
+
+  // Releases tab.
+  releaseList: (repoPath: string, login: string) => ["release-list", repoPath, login] as const,
+  releaseCommit: (repoPath: string, login: string, reference: string) =>
+    ["release-commit", repoPath, login, reference] as const,
 
   // Issues tab.
   issueList: (repoPath: string, login: string, filter: string) =>

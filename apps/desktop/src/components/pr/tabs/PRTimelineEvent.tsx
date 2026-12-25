@@ -183,7 +183,7 @@ export function PRTimelineEvent({
           <button
             type="button"
             onClick={() => onSelectCommit(commit.sha)}
-            className="shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-secondary-foreground hover:text-foreground"
+            className="shrink-0 rounded bg-foreground/8 px-1.5 py-0.5 font-mono text-foreground hover:text-foreground"
           >
             {commit.sha.slice(0, 7)}
           </button>
@@ -337,7 +337,7 @@ export function PRTimelineEvent({
                 {ghEvent.source_issue_title}
               </a>
               <span
-                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                className={`shrink-0 rounded-sm px-2 py-0.5 text-[10px] font-medium ${
                   closed
                     ? "bg-accent-purple/15 text-accent-purple"
                     : "bg-accent-green/15 text-accent-green"

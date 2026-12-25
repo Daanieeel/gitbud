@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { CodeIcon, CopyIcon, ExternalLinkIcon, FolderOpenIcon, TerminalIcon } from "lucide-react";
+import {
+  CodeIcon,
+  CopyIcon,
+  ExternalLinkIcon,
+  FolderOpenIcon,
+  TerminalIcon,
+  UserIcon,
+} from "lucide-react";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { toast } from "sonner";
 import { ContextMenuItem, ContextMenuSeparator } from "@gitbud/ui/context-menu";
@@ -7,7 +14,9 @@ import { GitHubMark, GitLabMark, BitbucketMark } from "@gitbud/ui/brand-logo";
 import { copyToClipboard } from "@/lib/clipboard";
 import { remoteFileUrl, type RemoteProvider } from "@/lib/remote-provider";
 import { api } from "@/lib/tauri";
+import { openInEditor } from "@/lib/openInEditor";
 import { useSettingsStore } from "@/store/useSettingsStore";
+import { useBlameStore } from "@/store/useBlameStore";
 import { CUSTOM_EDITOR_ID, customEditorName, findEditor } from "@/lib/editors";
 import { useCustomEditorIcon } from "@/hooks/queries/useCustomEditorIcon";
 
@@ -27,6 +36,8 @@ interface GenericFileMenuItemsProps {
    * no remote URL that could possibly resolve. */
   providerRef?: string;
   remoteInfo: { url: string; provider: RemoteProvider } | null;
+  /** Commit to blame this file at. Omit to hide "Blame", for lists whose commit is not local. */
+  blameRev?: string;
 }
 
 /** The subset of FileList.tsx's (Changes tab) per-file context menu that still makes sense
@@ -40,7 +51,9 @@ export function GenericFileMenuItems({
   path,
   providerRef,
   remoteInfo,
+  blameRev,
 }: GenericFileMenuItemsProps) {
+  const openBlame = useBlameStore((s) => s.open);
   const favoriteEditorId = useSettingsStore((s) => s.settings.favorite_editor);
   const customEditorCommand = useSettingsStore((s) => s.settings.custom_editor_command);
   const favoriteEditorOption = findEditor(favoriteEditorId);
@@ -86,10 +99,7 @@ export function GenericFileMenuItems({
       {fileExists && (favoriteEditorOption || isCustomEditor) && (
         <ContextMenuItem
           onSelect={() => {
-            if (!favoriteEditorId) return;
-            void api
-              .openInEditor(`${repoPath}/${path}`, favoriteEditorId, customEditorCommand)
-              .catch((err) => toast.error(String(err)));
+            void openInEditor(`${repoPath}/${path}`);
           }}
         >
           {favoriteEditorOption ? (
@@ -117,6 +127,12 @@ export function GenericFileMenuItems({
           {remoteInfo.provider === "bitbucket" && <BitbucketMark className="size-3.5" />}
           {remoteInfo.provider === "unknown" && <ExternalLinkIcon className="size-3.5" />}
           View File on {REMOTE_PROVIDER_NAME[remoteInfo.provider]}
+        </ContextMenuItem>
+      )}
+      {blameRev && (
+        <ContextMenuItem onSelect={() => openBlame(repoPath, path, blameRev)}>
+          <UserIcon className="size-3.5" />
+          Blame
         </ContextMenuItem>
       )}
       <ContextMenuSeparator />

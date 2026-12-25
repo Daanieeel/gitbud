@@ -159,6 +159,32 @@ fn event_channel(event_id: &str) -> String {
     format!("git://{}", URL_SAFE_NO_PAD.encode(event_id))
 }
 
+/// Keeps ssh from asking a question nobody can answer, or waiting forever for a dead host.
+const SSH_OPTIONS: &str = "-o BatchMode=yes -o ConnectTimeout=15";
+
+/// The repository's `core.sshCommand`, which is where an assigned SSH key lives (see
+/// `ssh_identity::apply_to_repo`).
+fn configured_ssh_command(repo_path: &str) -> Option<String> {
+    let config = git2::Repository::open(repo_path).ok()?.config().ok()?;
+    let command = config.get_string("core.sshCommand").ok()?;
+    (!command.trim().is_empty()).then_some(command)
+}
+
+/// What to put in `GIT_SSH_COMMAND`. The variable overrides `core.sshCommand`, so a configured
+/// command has to be carried over or the repository's own key would be ignored. `None` leaves a
+/// configured program that may not understand OpenSSH options (such as plink) to git.
+fn ssh_command(configured: Option<&str>, key_path: Option<&str>) -> Option<String> {
+    if let Some(key_path) = key_path {
+        let escaped = key_path.replace('\'', "'\\''");
+        return Some(format!(
+            "ssh -i '{escaped}' -o IdentitiesOnly=yes {SSH_OPTIONS}"
+        ));
+    }
+    let base = configured.unwrap_or("ssh").trim();
+    let is_openssh = base.split_whitespace().next() == Some("ssh");
+    is_openssh.then(|| format!("{base} {SSH_OPTIONS}"))
+}
+
 /// Runs a system `git` subcommand, streaming each output line to the frontend as a
 /// `git://<event_id>` event so long-running fetch/pull/push/clone can show live progress.
 ///
@@ -173,6 +199,17 @@ fn run_streaming(
     args: &[&str],
     event_id: &str,
 ) -> Result<(), String> {
+    run_streaming_with_key(app, cwd, args, event_id, None)
+}
+
+/// `run_streaming`, authenticating SSH with one specific key when given.
+fn run_streaming_with_key(
+    app: &AppHandle,
+    cwd: Option<&str>,
+    args: &[&str],
+    event_id: &str,
+    ssh_key_path: Option<&str>,
+) -> Result<(), String> {
     let mut command = Command::new(crate::settings::git_binary());
     command
         .args(args)
@@ -184,11 +221,11 @@ fn run_streaming(
     if let Some(cwd) = cwd {
         command.current_dir(cwd);
     }
-    if std::env::var_os("GIT_SSH_COMMAND").is_none() {
-        command.env(
-            "GIT_SSH_COMMAND",
-            "ssh -o BatchMode=yes -o ConnectTimeout=15",
-        );
+    let configured = cwd.and_then(configured_ssh_command);
+    if ssh_key_path.is_some() || std::env::var_os("GIT_SSH_COMMAND").is_none() {
+        if let Some(ssh) = ssh_command(configured.as_deref(), ssh_key_path) {
+            command.env("GIT_SSH_COMMAND", ssh);
+        }
     }
 
     let mut child = command.spawn().map_err(|e| e.to_string())?;
@@ -319,6 +356,22 @@ pub fn fetch(app: &AppHandle, repo_path: &str, event_id: &str) -> Result<(), Str
         app,
         Some(repo_path),
         &["fetch", "--prune", "--progress"],
+        event_id,
+    )
+}
+
+/// Fetches one tag from `origin`, for checking out a release whose tag isn't local yet.
+pub fn fetch_tag(
+    app: &AppHandle,
+    repo_path: &str,
+    tag: &str,
+    event_id: &str,
+) -> Result<(), String> {
+    let refspec = format!("refs/tags/{tag}:refs/tags/{tag}");
+    run_streaming(
+        app,
+        Some(repo_path),
+        &["fetch", "--progress", "origin", &refspec],
         event_id,
     )
 }
@@ -508,8 +561,20 @@ pub fn update_all_submodules(
     )
 }
 
-pub fn clone(app: &AppHandle, url: &str, dest: &str, event_id: &str) -> Result<(), String> {
-    run_streaming(app, None, &["clone", "--progress", url, dest], event_id)
+pub fn clone(
+    app: &AppHandle,
+    url: &str,
+    dest: &str,
+    ssh_key_path: Option<&str>,
+    event_id: &str,
+) -> Result<(), String> {
+    run_streaming_with_key(
+        app,
+        None,
+        &["clone", "--progress", url, dest],
+        event_id,
+        ssh_key_path,
+    )
 }
 
 /// Fetches a PR's head ref and checks it out as a local tracking branch `pr-{number}`,
@@ -530,6 +595,47 @@ pub fn checkout_pull_request(
     )?;
     run_streaming(app, Some(repo_path), &["checkout", &local_branch], event_id)?;
     Ok(local_branch)
+}
+
+/// Whether `origin/{head_ref}` is exactly the PR's head commit, i.e. the PR's branch lives in this
+/// repository (not a fork) and pushing to it updates the PR. Comparing the commit matters: a fork
+/// PR's `head_ref` is often a name like "main" that also exists on origin.
+fn origin_branch_is_at(repo_path: &str, head_ref: &str, head_sha: &str) -> bool {
+    git2::Repository::open(repo_path)
+        .ok()
+        .and_then(|repo| {
+            repo.refname_to_id(&format!("refs/remotes/origin/{head_ref}"))
+                .ok()
+        })
+        .is_some_and(|oid| oid.to_string() == head_sha)
+}
+
+/// Checks out the branch a conflict should be resolved on: the PR's own head branch when it lives
+/// on origin, otherwise the read-only style `pr-{number}` copy `checkout_pull_request` makes.
+pub fn checkout_pull_request_branch(
+    app: &AppHandle,
+    repo_path: &str,
+    number: u64,
+    head_ref: &str,
+    head_sha: &str,
+    event_id: &str,
+) -> Result<String, String> {
+    // The PR's author picks this name, so it must never be able to read as a git option.
+    if head_ref.starts_with('-') {
+        return checkout_pull_request(app, repo_path, number, event_id);
+    }
+    // Best effort: a deleted or fork-only branch simply fails to fetch and falls through.
+    let _ = run_streaming(
+        app,
+        Some(repo_path),
+        &["fetch", "origin", &format!("refs/heads/{head_ref}")],
+        event_id,
+    );
+    if !origin_branch_is_at(repo_path, head_ref, head_sha) {
+        return checkout_pull_request(app, repo_path, number, event_id);
+    }
+    run_streaming(app, Some(repo_path), &["checkout", head_ref], event_id)?;
+    Ok(head_ref.to_string())
 }
 
 /// Fetches `upstream` and fast-forwards the given local branch to `upstream/{branch}`.
@@ -629,9 +735,63 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ssh_command_keeps_the_key_assigned_to_the_repo() {
+        let path = std::env::temp_dir().join(format!("gitbud-test-ssh-key-{}", std::process::id()));
+        std::fs::create_dir_all(&path).unwrap();
+        git2::Repository::init(&path).unwrap();
+        let repo = path.to_string_lossy().to_string();
+        crate::ssh_identity::apply_to_repo(&repo, "/keys/work").unwrap();
+        let configured = configured_ssh_command(&repo);
+        let _ = std::fs::remove_dir_all(&path);
+        assert_eq!(
+            ssh_command(configured.as_deref(), None).unwrap(),
+            "ssh -i '/keys/work' -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15"
+        );
+    }
+
+    #[test]
+    fn ssh_command_defaults_and_custom_programs() {
+        assert_eq!(
+            ssh_command(None, None).unwrap(),
+            "ssh -o BatchMode=yes -o ConnectTimeout=15"
+        );
+        assert_eq!(ssh_command(Some("plink -batch"), None), None);
+        assert!(ssh_command(Some("ssh -i a"), Some("/it's"))
+            .unwrap()
+            .starts_with("ssh -i '/it'\\''s' "));
+    }
+
+    #[test]
     fn cancel_reports_no_running_operation_for_unknown_event_id() {
         let result = cancel("no-such-event-id");
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("No running git operation"));
+    }
+}
+
+#[cfg(test)]
+mod pr_branch_tests {
+    use super::origin_branch_is_at;
+
+    #[test]
+    fn only_an_origin_branch_at_the_pr_head_counts() {
+        let dir = std::env::temp_dir().join(format!("gitbud-pr-branch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let repo = git2::Repository::init(&dir).unwrap();
+        let sig = git2::Signature::now("t", "t@example.com").unwrap();
+        let tree = repo
+            .find_tree(repo.index().unwrap().write_tree().unwrap())
+            .unwrap();
+        let oid = repo
+            .commit(Some("HEAD"), &sig, &sig, "c", &tree, &[])
+            .unwrap();
+        repo.reference("refs/remotes/origin/feature", oid, true, "test")
+            .unwrap();
+        let path = dir.to_string_lossy().to_string();
+
+        assert!(origin_branch_is_at(&path, "feature", &oid.to_string()));
+        assert!(!origin_branch_is_at(&path, "feature", &"0".repeat(40)));
+        assert!(!origin_branch_is_at(&path, "missing", &oid.to_string()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

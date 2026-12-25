@@ -254,7 +254,7 @@ export function WorktreesPanel() {
                 <select
                   value={existingBranch}
                   onChange={(e) => setExistingBranch(e.target.value)}
-                  className="h-7 rounded-md border border-input bg-transparent px-2 text-sm"
+                  className="h-7 rounded-md border border-input bg-raised shadow-control px-2 text-sm"
                 >
                   {localBranches.map((b) => (
                     <option key={b.name} value={b.name}>

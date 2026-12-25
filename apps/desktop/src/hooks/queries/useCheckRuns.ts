@@ -4,14 +4,16 @@ import { queryKeys } from "@/lib/queryKeys";
 import { useNetworkStore } from "@/store/useNetworkStore";
 import { useRepoStore } from "@/store/useRepoStore";
 import type { CheckRun, PullRequest } from "@/lib/types";
+import { useBackgroundPoll } from "@/hooks/useBackgroundPoll";
+import { isBackgroundFetch } from "@/lib/pollPriority";
+import { checkRunsPollMs } from "@/lib/pollInterval";
 
 // Check runs settle (queued -> in_progress -> completed) over minutes, so a short staleTime
 // is enough to dedupe the CI badge on a PR's list row and its merge dialog mounting/remounting
 // close together, without ever going stale enough to show a wrong result for long.
 const CHECK_RUNS_STALE_MS = 20_000;
 
-export const SELECTED_PR_POLL_MS = 10_000;
-export const BACKGROUND_PR_POLL_MS = 60_000;
+const SELECTED_PR_POLL_MS = 45_000;
 
 /** Whether the Pull Requests tab is the active tab — CI polling only ever runs there; switching
  * to Changes/History stops it. */
@@ -19,17 +21,17 @@ export function useIsPrTabActive(): boolean {
   return useRepoStore((s) => s.activeTab === "pulls");
 }
 
-/** Flat, two-rate polling — no staggered/decaying schedule: 10s for the PR currently open in
- * PRDetail or the merge dialog, 60s for every other open PR sitting in the background of the
- * list. `null` means don't poll at all — the PR tab isn't active, or the PR isn't open (a
- * merged/closed PR's checks are done; nothing left to watch). */
+/** The base interval of the PR currently open in PRDetail or the merge dialog. Each query hook
+ * slows down from there depending on its data (see `pollInterval.ts`). `null` means don't poll:
+ * the PR tab isn't active, the PR isn't open (nothing left to watch), or it is only a row in the
+ * list, where the fingerprint check covers it (see `refreshOpenPulls`). */
 export function prPollIntervalMs(
   pr: Pick<PullRequest, "state" | "merged">,
   isPrTabActive: boolean,
   isSelected: boolean,
 ): number | null {
-  if (!isPrTabActive || pr.state !== "open" || pr.merged) return null;
-  return isSelected ? SELECTED_PR_POLL_MS : BACKGROUND_PR_POLL_MS;
+  if (!isPrTabActive || !isSelected || pr.state !== "open" || pr.merged) return null;
+  return SELECTED_PR_POLL_MS;
 }
 
 export function useCheckRuns(
@@ -37,11 +39,14 @@ export function useCheckRuns(
   login: string | null,
   sha: string | null,
   pollIntervalMs: number | null,
+  enabled = true,
 ) {
   const queryClient = useQueryClient();
-  return useQuery({
-    queryKey: queryKeys.checkRuns(repoPath ?? "", login ?? "", sha ?? ""),
+  const queryKey = queryKeys.checkRuns(repoPath ?? "", login ?? "", sha ?? "");
+  const query = useQuery({
+    queryKey,
     queryFn: async () => {
+      const background = isBackgroundFetch(queryKey);
       if (repoPath && sha) {
         try {
           const cached = await api.getCachedCheckRuns(repoPath, sha);
@@ -57,13 +62,13 @@ export function useCheckRuns(
       }
       // Same centralized offline check as usePullRequestList (useNetworkStore) — skip straight
       // to the error path instead of re-firing a network call that's just going to hang out to
-      // its connect timeout again, especially since this can poll every 10-60s.
+      // its connect timeout again, especially since this polls.
       if (useNetworkStore.getState().shouldSkip()) {
         throw new Error("Skipping GitHub request: already offline.");
       }
       if (!repoPath || !login || !sha) throw new Error("no repo/login/commit selected");
       try {
-        const runs = await api.githubListCheckRuns(repoPath, login, sha);
+        const runs = await api.githubListCheckRuns(repoPath, login, sha, background);
         useNetworkStore.getState().noteSuccess();
         return runs;
       } catch (err) {
@@ -71,8 +76,11 @@ export function useCheckRuns(
         throw err;
       }
     },
-    enabled: !!repoPath && !!login && !!sha,
+    enabled: enabled && !!repoPath && !!login && !!sha,
     staleTime: CHECK_RUNS_STALE_MS,
-    refetchInterval: pollIntervalMs ?? false,
   });
+  const pollMs =
+    pollIntervalMs === null ? null : checkRunsPollMs(query.data ?? undefined, pollIntervalMs);
+  useBackgroundPoll(queryKey, pollMs);
+  return { ...query, pollMs };
 }

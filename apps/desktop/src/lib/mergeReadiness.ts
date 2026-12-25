@@ -39,15 +39,27 @@ function reviewsState(
   return approvedCount >= requiredApprovingReviewCount ? "met" : "unmet";
 }
 
-function conflictState(mergeable: boolean | null): ConflictState {
-  if (mergeable === null) return "unknown";
-  return mergeable ? "clean" : "conflicted";
+/** `mergeable === false` or GitHub's `dirty` state is a real conflict. `mergeable === null` only
+ * means GitHub is still computing it (or the PR came from the list endpoint, which never says),
+ * so that reads as "unknown", never as a conflict. */
+export function conflictState(
+  pr: Pick<PullRequest, "mergeable"> & { mergeable_state?: string | null },
+): ConflictState {
+  if (pr.mergeable === false || pr.mergeable_state === "dirty") return "conflicted";
+  return pr.mergeable === null ? "unknown" : "clean";
+}
+
+/** Why missing or old checks are expected on a conflicted PR. */
+export function conflictChecksExplanation(baseRef: string): string {
+  return `GitHub does not run pull request workflows while this branch conflicts with ${baseRef}.`;
 }
 
 /** Pure merge-readiness derivation, shared by `MergePRDialog` and the Conversation tab's
  * `PRMergeReadiness` panel so "why can't this merge" is computed in exactly one place. */
 export function mergeReadiness(
-  pr: Pick<PullRequest, "draft" | "merged" | "state" | "mergeable">,
+  pr: Pick<PullRequest, "draft" | "merged" | "state" | "mergeable"> & {
+    mergeable_state?: string | null;
+  },
   checkRuns: CheckRun[] | null,
   requiredContexts: string[],
   reviewerStatuses: { status: ReviewerStatus }[],
@@ -56,7 +68,7 @@ export function mergeReadiness(
 ): MergeReadiness {
   const checks = checksState(checkRuns, requiredContexts);
   const reviews = reviewsState(reviewerStatuses, requiredApprovingReviewCount);
-  const conflicts = conflictState(pr.mergeable);
+  const conflicts = conflictState(pr);
   const behindBy = compare?.behind_by ?? 0;
 
   const canMerge =

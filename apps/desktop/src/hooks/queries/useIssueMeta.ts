@@ -4,6 +4,8 @@ import { api } from "@/lib/tauri";
 import { queryKeys } from "@/lib/queryKeys";
 import { useNetworkStore } from "@/store/useNetworkStore";
 import type { Issue } from "@/lib/types";
+import { useBackgroundPoll } from "@/hooks/useBackgroundPoll";
+import { isBackgroundFetch } from "@/lib/pollPriority";
 
 /** The single-issue fetch behind the header/sidebar/conversation — mirrors
  * `usePullRequestMeta`. `initialData` seeds instantly from the list-sourced `issue` object (no
@@ -16,9 +18,12 @@ export function useIssueMeta(
   pollIntervalMs: number | null,
 ) {
   const number = issue?.number ?? null;
+  const queryKey = queryKeys.issueMeta(repoPath ?? "", login ?? "", number ?? -1);
+  useBackgroundPoll(queryKey, pollIntervalMs);
   return useQuery({
-    queryKey: queryKeys.issueMeta(repoPath ?? "", login ?? "", number ?? -1),
+    queryKey,
     queryFn: async () => {
+      const background = isBackgroundFetch(queryKey);
       if (!repoPath || !login || number === null) {
         throw new Error("useIssueMeta: query ran while disabled");
       }
@@ -26,7 +31,7 @@ export function useIssueMeta(
         throw new Error("Skipping GitHub request: already offline.");
       }
       try {
-        const meta = await api.githubGetIssue(repoPath, login, number);
+        const meta = await api.githubGetIssue(repoPath, login, number, background);
         useNetworkStore.getState().noteSuccess();
         return meta;
       } catch (err) {
@@ -36,7 +41,6 @@ export function useIssueMeta(
     },
     enabled: !!repoPath && !!login && number !== null,
     initialData: issue ?? undefined,
-    refetchInterval: pollIntervalMs ?? false,
   });
 }
 

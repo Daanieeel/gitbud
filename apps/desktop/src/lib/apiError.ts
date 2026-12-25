@@ -16,6 +16,9 @@ const STATUS_TITLES = new Map([
  * raw string as the description when it doesn't match that shape, so unrelated errors (broken
  * token, offline, etc.) still render something reasonable. */
 export function formatApiError(raw: string): ApiErrorDisplay {
+  if (raw.startsWith("GitHub rate limit reached")) {
+    return { title: "Rate Limited", description: raw };
+  }
   const match = raw.match(/^(\w+) API error (\d+)[^:]*:\s*([\s\S]*)$/);
   if (!match) return { title: "Something went wrong", description: raw };
   const [, provider, status, body] = match;

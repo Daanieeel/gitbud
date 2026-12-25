@@ -437,7 +437,7 @@ export function BranchSwitcher() {
                       {b.is_remote ? (
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <span className="shrink-0 rounded-full bg-accent-purple/10 px-1.5 py-0.5 text-[10px] font-medium text-accent-purple">
+                            <span className="shrink-0 rounded-sm bg-accent-purple/10 px-1.5 py-0.5 text-[10px] font-medium text-accent-purple">
                               remote
                             </span>
                           </TooltipTrigger>
@@ -446,7 +446,7 @@ export function BranchSwitcher() {
                       ) : isLocalOnly(b.name) ? (
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <span className="shrink-0 rounded-full bg-accent-blue/10 px-1.5 py-0.5 text-[10px] font-medium text-accent-blue">
+                            <span className="shrink-0 rounded-sm bg-accent-blue/10 px-1.5 py-0.5 text-[10px] font-medium text-accent-blue">
                               local
                             </span>
                           </TooltipTrigger>
