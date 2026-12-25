@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { listen } from "@tauri-apps/api/event";
 import { toast } from "sonner";
 import { nextPollInterval } from "@/lib/deviceFlow";
-import { brokenReasonOf, type BrokenReason } from "@/lib/githubAuth";
+import type { BrokenReason } from "@/lib/githubAuth";
 import { queryClient } from "@/lib/queryClient";
 import { api } from "@/lib/tauri";
 import type { DeviceCodeResponse, GitHubAccount } from "@/lib/types";

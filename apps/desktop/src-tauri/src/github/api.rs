@@ -1594,7 +1594,7 @@ pub async fn upload_attachment(
         url: String,
     }
     // This endpoint wants a plain `application/json` Accept, not the `application/vnd.github+json`
-    // the shared client sets by default — a per-request header override wins over it.
+    // the shared client sets by default, and a per-request header override wins over it.
     let res = send_checked(
         gh.post_url(url)
             .header(reqwest::header::ACCEPT, "application/json")

@@ -219,7 +219,9 @@ mod tests {
             );
             assert_eq!(result.prs[0].ci_state.as_deref(), Some("PENDING"));
             assert_eq!(result.prs[0].ci_count, 4);
-            assert!(mock.requests()[1].body.contains(r#""cursor":"c1""#));
+            let second = &mock.requests()[1];
+            assert_eq!(second.method, "POST");
+            assert!(second.body.contains(r#""cursor":"c1""#));
         });
     }
 }

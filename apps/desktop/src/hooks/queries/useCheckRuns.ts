@@ -13,7 +13,7 @@ import { checkRunsPollMs } from "@/lib/pollInterval";
 // close together, without ever going stale enough to show a wrong result for long.
 const CHECK_RUNS_STALE_MS = 20_000;
 
-export const SELECTED_PR_POLL_MS = 10_000;
+const SELECTED_PR_POLL_MS = 10_000;
 
 /** Whether the Pull Requests tab is the active tab — CI polling only ever runs there; switching
  * to Changes/History stops it. */

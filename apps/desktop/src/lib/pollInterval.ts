@@ -2,7 +2,7 @@ import type { CheckRun, PullRequest } from "@/lib/types";
 
 /** The least time between two polls of each kind of PR data. Each hook takes the caller's
  * interval (10s for the open PR) and never goes below these. */
-export const IDLE_CHECKS_POLL_MS = 60_000;
+const IDLE_CHECKS_POLL_MS = 60_000;
 export const CONVERSATION_POLL_MS = 30_000;
 export const TIMELINE_POLL_MS = 60_000;
 const META_POLL_MS = 30_000;

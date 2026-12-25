@@ -20,7 +20,7 @@ const POLL_TIERS: { maxElapsedMs: number; intervalMs: number }[] = [
   { maxElapsedMs: Infinity, intervalMs: 60_000 },
 ];
 // git fetch is a real network git operation (ref advertisement + object transfer), materially
-// pricier than that query — kept on its own slower, constant cadence rather than riding
+// pricier than that query, so it is kept on its own slower, constant cadence rather than riding
 // the burst/steady schedule above.
 const FETCH_INTERVAL_MS = 90_000;
 
