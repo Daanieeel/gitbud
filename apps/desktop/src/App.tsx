@@ -11,6 +11,7 @@ import { UpstreamBanner } from "@/components/pr/UpstreamBanner";
 import { CommandPalette } from "@/components/palette/CommandPalette";
 import { ResolveDivergedPullDialog } from "@/components/repo/ResolveDivergedPullDialog";
 import { ResolveUnstagedPullDialog } from "@/components/repo/ResolveUnstagedPullDialog";
+import { ConflictEditorHost } from "@/components/conflict/ConflictEditorHost";
 import { Toaster } from "@gitbud/ui/sonner";
 import { TooltipProvider } from "@gitbud/ui/tooltip";
 import { AvatarCacheProvider } from "@gitbud/ui/avatar-cache";
@@ -197,6 +198,7 @@ function App() {
             />
             <ResolveDivergedPullDialog />
             <ResolveUnstagedPullDialog />
+            <ConflictEditorHost />
           </div>
         </DiffSettingsProvider>
       </AvatarCacheProvider>

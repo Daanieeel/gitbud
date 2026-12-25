@@ -9,6 +9,7 @@ import {
   FileXIcon,
   FolderOpenIcon,
   FolderXIcon,
+  GitMergeIcon,
   TerminalIcon,
   Trash2Icon,
   TriangleAlertIcon,
@@ -39,6 +40,7 @@ import { FileTypeIcon } from "@/lib/file-icons";
 import { FileStatusIcon } from "@/lib/file-status";
 import { api } from "@/lib/tauri";
 import { useRepoStore } from "@/store/useRepoStore";
+import { useConflictStore } from "@/store/useConflictStore";
 import { useBranches } from "@/hooks/queries/useBranches";
 import {
   useAddToGitignore,
@@ -130,6 +132,7 @@ export const FileList = forwardRef<FileListHandle, FileListProps>(function FileL
   const editorName =
     favoriteEditorOption?.name ??
     (isCustomEditor && customEditorCommand ? customEditorName(customEditorCommand) : "Editor");
+  const openMergeEditor = useConflictStore((s) => s.openEditor);
   const [blamePath, setBlamePath] = useState<string | null>(null);
   const [confirmDiscardPath, setConfirmDiscardPath] = useState<string | null>(null);
   const [confirmDiscardBatch, setConfirmDiscardBatch] = useState(false);
@@ -452,6 +455,12 @@ export const FileList = forwardRef<FileListHandle, FileListProps>(function FileL
                       Copy Path
                     </ContextMenuItem>
                     <ContextMenuSeparator />
+                    {file.status === "conflicted" && repoPath && (
+                      <ContextMenuItem onSelect={() => openMergeEditor(repoPath, file.path)}>
+                        <GitMergeIcon className="size-3.5" />
+                        Open in Merge Editor
+                      </ContextMenuItem>
+                    )}
                     <ContextMenuItem onSelect={() => setBlamePath(file.path)}>
                       <UserIcon className="size-3.5" />
                       Blame File

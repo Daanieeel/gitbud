@@ -6,6 +6,9 @@ import { initialResult, type MergeResult } from "@/lib/merge3";
 import { draftKey, useConflictStore } from "@/store/useConflictStore";
 import type { ConflictSideChoice } from "@/lib/types";
 
+const TYPING_PAUSE_MS = 600;
+const UNDO_LIMIT = 200;
+
 /** One conflicted file: what git has, the resolution in progress and the ways to finish it. */
 export function useConflictDraft(repoPath: string, path: string) {
   const queryClient = useQueryClient();
@@ -19,6 +22,9 @@ export function useConflictDraft(repoPath: string, path: string) {
     queryKey: queryKeys.conflict(repoPath, path),
     queryFn: () => api.getConflictDocument(repoPath, path),
     staleTime: 0,
+    gcTime: 0,
+    // It fails for a file that is no longer conflicted, which retrying does not change.
+    retry: false,
   });
   const document = query.data ?? null;
 
@@ -30,24 +36,58 @@ export function useConflictDraft(repoPath: string, path: string) {
   const fresh = useMemo(() => (document ? initialResult(document) : null), [source]);
   const result = current?.result ?? fresh;
 
+  /** `typing` merges changes made in quick succession into one undo step. */
   const setResult = useCallback(
-    (next: MergeResult) => {
+    (next: MergeResult, typing = false) => {
       if (!fresh) return;
+      const draft = useConflictStore.getState().drafts[key];
+      const previous = draft && draft.source === source ? draft : null;
+      const now = Date.now();
+      const sameStep = typing && previous != null && now - previous.changedAt < TYPING_PAUSE_MS;
       setDraft(key, {
         source,
-        initialText: current?.initialText ?? fresh.text,
+        initialText: previous?.initialText ?? fresh.text,
         result: next,
+        past: sameStep
+          ? previous.past
+          : [...(previous?.past ?? []), previous?.result ?? fresh].slice(-UNDO_LIMIT),
+        future: [],
+        changedAt: typing ? now : 0,
       });
     },
-    [key, source, current?.initialText, fresh, setDraft],
+    [key, source, fresh, setDraft],
   );
+
+  const undo = () => {
+    const before = current?.past.at(-1);
+    if (!current || !before) return;
+    setDraft(key, {
+      ...current,
+      result: before,
+      past: current.past.slice(0, -1),
+      future: [current.result, ...current.future],
+      changedAt: 0,
+    });
+  };
+
+  const redo = () => {
+    const [after, ...rest] = current?.future ?? [];
+    if (!current || !after) return;
+    setDraft(key, {
+      ...current,
+      result: after,
+      past: [...current.past, current.result],
+      future: rest,
+      changedAt: 0,
+    });
+  };
 
   const finish = async (action: () => Promise<unknown>) => {
     setBusy(true);
     try {
       await action();
-      await queryClient.invalidateQueries({ queryKey: queryKeys.repo(repoPath) });
     } finally {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.repo(repoPath) });
       setBusy(false);
     }
   };
@@ -66,7 +106,15 @@ export function useConflictDraft(repoPath: string, path: string) {
       );
       // Saved but still conflicted: the draft stays, now as the unchanged state.
       if (stage) clearDraft(key);
-      else setDraft(key, { source, initialText: result.text, result });
+      else
+        setDraft(key, {
+          source,
+          initialText: result.text,
+          result,
+          past: [],
+          future: [],
+          changedAt: 0,
+        });
     });
 
   const chooseSide = (side: ConflictSideChoice) =>
@@ -79,6 +127,12 @@ export function useConflictDraft(repoPath: string, path: string) {
     document,
     result,
     setResult,
+    undo,
+    redo,
+    canUndo: (current?.past.length ?? 0) > 0,
+    canRedo: (current?.future.length ?? 0) > 0,
+    /** Saving would replace text on disk that neither git nor this draft wrote. */
+    overwritesEdits: !!document?.working_modified && document.working !== result?.text,
     dirty: current != null && current.result.text !== current.initialText,
     error: query.error ? String(query.error) : null,
     busy,

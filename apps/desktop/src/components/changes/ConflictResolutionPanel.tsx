@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { openPath } from "@tauri-apps/plugin-opener";
-import { CheckIcon, PencilIcon, UserIcon, UsersIcon } from "lucide-react";
+import { CheckIcon, Maximize2Icon, PencilIcon, UserIcon, UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@gitbud/ui/button";
 import { cn } from "@gitbud/ui/utils";
 import { useToggleStaged } from "@/hooks/queries/useRepoStatus";
 import { useConflictDraft } from "@/hooks/useConflictDraft";
+import { useConflictStore } from "@/store/useConflictStore";
 import { applyPick, hasConflictMarkers, unresolvedCount } from "@/lib/merge3";
 import { MergeBlockView } from "./MergeBlockView";
 import { ConflictSideChoice, needsSideChoice } from "./ConflictSideChoice";
@@ -19,10 +20,9 @@ export function ConflictResolutionPanel({ repoPath, path }: ConflictResolutionPa
   const [view, setView] = useState<"merge" | "raw">("merge");
   const [confirmingOverwrite, setConfirmingOverwrite] = useState(false);
   const toggleStagedMutation = useToggleStaged(repoPath);
-  const { document, result, setResult, busy, error, save, chooseSide } = useConflictDraft(
-    repoPath,
-    path,
-  );
+  const openEditor = useConflictStore((s) => s.openEditor);
+  const { document, result, setResult, overwritesEdits, busy, error, save, chooseSide } =
+    useConflictDraft(repoPath, path);
 
   const report = (action: Promise<unknown>) => void action.catch((e) => toast.error(String(e)));
 
@@ -39,7 +39,7 @@ export function ConflictResolutionPanel({ repoPath, path }: ConflictResolutionPa
   const hasMarkers = hasConflictMarkers(document.working ?? "");
 
   const saveResolution = () => {
-    if (document.working_modified && !confirmingOverwrite) {
+    if (overwritesEdits && !confirmingOverwrite) {
       setConfirmingOverwrite(true);
       return;
     }
@@ -89,6 +89,10 @@ export function ConflictResolutionPanel({ repoPath, path }: ConflictResolutionPa
             </Button>
           </>
         )}
+        <Button size="sm" onClick={() => openEditor(repoPath, path)}>
+          <Maximize2Icon className="size-3.5" />
+          Open Merge Editor
+        </Button>
         <Button size="sm" variant="secondary" onClick={() => void openPath(`${repoPath}/${path}`)}>
           <PencilIcon className="size-3.5" />
           Edit Manually
@@ -144,7 +148,7 @@ export function ConflictResolutionPanel({ repoPath, path }: ConflictResolutionPa
                 Pick a side for every conflict above ({left} left).
               </span>
             )}
-            {document.working_modified && (
+            {overwritesEdits && (
               <span className="text-xs text-caution">
                 The file on disk holds edits of your own. Saving replaces them.
               </span>

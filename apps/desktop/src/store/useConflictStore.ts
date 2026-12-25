@@ -7,6 +7,10 @@ export interface ConflictDraft {
   /** The text the draft started as, to tell whether anything was done. */
   initialText: string;
   result: MergeResult;
+  past: MergeResult[];
+  future: MergeResult[];
+  /** When the last change was made, to fold a burst of typing into one undo step. */
+  changedAt: number;
 }
 
 interface ConflictState {
