@@ -10,6 +10,8 @@ import { api } from "@/lib/tauri";
 import { queryKeys } from "@/lib/queryKeys";
 import { useNetworkStore } from "@/store/useNetworkStore";
 import type { IssueComment, IssueTimelineEvent, Review } from "@/lib/types";
+import { useBackgroundPoll } from "@/hooks/useBackgroundPoll";
+import { isBackgroundFetch } from "@/lib/pollPriority";
 
 const CONVERSATION_PAGE_SIZE = 100;
 
@@ -33,9 +35,12 @@ export function useIssueComments(
   pollIntervalMs: number | null,
 ) {
   const queryClient = useQueryClient();
+  const queryKey = queryKeys.prIssueComments(repoPath ?? "", login ?? "", number ?? -1);
+  useBackgroundPoll(queryKey, pollIntervalMs);
   const query = useInfiniteQuery({
-    queryKey: queryKeys.prIssueComments(repoPath ?? "", login ?? "", number ?? -1),
+    queryKey,
     queryFn: async ({ pageParam }): Promise<IssueComment[]> => {
+      const background = isBackgroundFetch(queryKey);
       if (!repoPath || !login || number === null) {
         throw new Error("useIssueComments: query ran while disabled");
       }
@@ -57,7 +62,13 @@ export function useIssueComments(
         throw new Error("Skipping GitHub request: already offline.");
       }
       try {
-        const comments = await api.githubListIssueComments(repoPath, login, number, pageParam);
+        const comments = await api.githubListIssueComments(
+          repoPath,
+          login,
+          number,
+          pageParam,
+          background,
+        );
         useNetworkStore.getState().noteSuccess();
         return comments;
       } catch (err) {
@@ -69,7 +80,6 @@ export function useIssueComments(
     getNextPageParam: (lastPage, allPages) =>
       lastPage.length === CONVERSATION_PAGE_SIZE ? allPages.length + 1 : undefined,
     enabled: !!repoPath && !!login && number !== null,
-    refetchInterval: pollIntervalMs ?? false,
   });
   const comments: IssueComment[] = query.data?.pages.flat() ?? [];
   return { ...query, comments };
@@ -82,9 +92,12 @@ export function useReviews(
   pollIntervalMs: number | null,
 ) {
   const queryClient = useQueryClient();
+  const queryKey = queryKeys.prReviews(repoPath ?? "", login ?? "", number ?? -1);
+  useBackgroundPoll(queryKey, pollIntervalMs);
   const query = useInfiniteQuery({
-    queryKey: queryKeys.prReviews(repoPath ?? "", login ?? "", number ?? -1),
+    queryKey,
     queryFn: async ({ pageParam }): Promise<Review[]> => {
+      const background = isBackgroundFetch(queryKey);
       if (!repoPath || !login || number === null) {
         throw new Error("useReviews: query ran while disabled");
       }
@@ -106,7 +119,7 @@ export function useReviews(
         throw new Error("Skipping GitHub request: already offline.");
       }
       try {
-        const reviews = await api.githubListReviews(repoPath, login, number, pageParam);
+        const reviews = await api.githubListReviews(repoPath, login, number, pageParam, background);
         useNetworkStore.getState().noteSuccess();
         return reviews;
       } catch (err) {
@@ -118,7 +131,6 @@ export function useReviews(
     getNextPageParam: (lastPage, allPages) =>
       lastPage.length === CONVERSATION_PAGE_SIZE ? allPages.length + 1 : undefined,
     enabled: !!repoPath && !!login && number !== null,
-    refetchInterval: pollIntervalMs ?? false,
   });
   const reviews: Review[] = query.data?.pages.flat() ?? [];
   return { ...query, reviews };
@@ -137,9 +149,12 @@ export function useTimelineEvents(
   number: number | null,
   pollIntervalMs: number | null,
 ) {
+  const queryKey = queryKeys.prTimelineEvents(repoPath ?? "", login ?? "", number ?? -1);
+  useBackgroundPoll(queryKey, pollIntervalMs);
   return useQuery({
-    queryKey: queryKeys.prTimelineEvents(repoPath ?? "", login ?? "", number ?? -1),
+    queryKey,
     queryFn: async (): Promise<IssueTimelineEvent[]> => {
+      const background = isBackgroundFetch(queryKey);
       if (!repoPath || !login || number === null) {
         throw new Error("useTimelineEvents: query ran while disabled");
       }
@@ -147,7 +162,12 @@ export function useTimelineEvents(
         throw new Error("Skipping GitHub request: already offline.");
       }
       try {
-        const events = await api.githubListRelevantTimelineEvents(repoPath, login, number);
+        const events = await api.githubListRelevantTimelineEvents(
+          repoPath,
+          login,
+          number,
+          background,
+        );
         useNetworkStore.getState().noteSuccess();
         return events;
       } catch (err) {
@@ -156,7 +176,6 @@ export function useTimelineEvents(
       }
     },
     enabled: !!repoPath && !!login && number !== null,
-    refetchInterval: pollIntervalMs ?? false,
   });
 }
 

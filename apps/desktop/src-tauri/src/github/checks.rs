@@ -77,12 +77,8 @@ async fn pages<T: DeserializeOwned>(
     let mut out = Vec::new();
     for _ in 0..MAX_PAGES {
         let res = send_with_retry(request).await?;
-        let unavailable = matches!(res.status(), StatusCode::FORBIDDEN | StatusCode::NOT_FOUND)
-            && res
-                .headers()
-                .get("x-ratelimit-remaining")
-                .map(|v| v.as_bytes())
-                != Some(b"0");
+        // A rate limit never gets this far (see `client.rs`), so this is about permissions.
+        let unavailable = matches!(res.status(), StatusCode::FORBIDDEN | StatusCode::NOT_FOUND);
         if optional && unavailable {
             return Ok(out);
         }

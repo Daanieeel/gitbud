@@ -1380,9 +1380,14 @@ async fn github_list_pull_requests(
     login: String,
     state: String,
     page: u32,
+    background: Option<bool>,
 ) -> Result<Vec<github::api::PullRequest>, String> {
     let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
-    let prs = github::api::list_pull_requests(&host, &token, &owner, &repo, &state, page).await?;
+    let prs = github::quota::with_priority(
+        background,
+        github::api::list_pull_requests(&host, &token, &owner, &repo, &state, page),
+    )
+    .await?;
     if let Ok(key) = cache_key(&repo_path) {
         let list = prs.clone();
         cache_write(move || pr_cache::upsert_pr_list(&key, &list)).await;
@@ -1409,9 +1414,14 @@ async fn github_get_pull_request(
     repo_path: String,
     login: String,
     number: u64,
+    background: Option<bool>,
 ) -> Result<github::api::PullRequest, String> {
     let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
-    github::api::get_pull_request(&host, &token, &owner, &repo, number).await
+    github::quota::with_priority(
+        background,
+        github::api::get_pull_request(&host, &token, &owner, &repo, number),
+    )
+    .await
 }
 
 #[tauri::command]
@@ -1685,9 +1695,14 @@ async fn github_list_check_runs(
     repo_path: String,
     login: String,
     sha: String,
+    background: Option<bool>,
 ) -> Result<Vec<github::api::CheckRun>, String> {
     let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
-    let runs = github::api::list_check_runs(&host, &token, &owner, &repo, &sha).await?;
+    let runs = github::quota::with_priority(
+        background,
+        github::api::list_check_runs(&host, &token, &owner, &repo, &sha),
+    )
+    .await?;
     if let Ok(key) = cache_key(&repo_path) {
         let (s, to_cache) = (sha.clone(), runs.clone());
         cache_write(move || pr_cache::upsert_check_runs(&key, &s, &to_cache)).await;
@@ -1714,6 +1729,7 @@ async fn github_list_pull_request_commits(
     number: u64,
     head_sha: String,
     page: u32,
+    background: Option<bool>,
 ) -> Result<Vec<github::api::PullRequestCommit>, String> {
     // Only the first page is mirrored to the SQLite cache — later pages are fetched live only,
     // same convention `usePullRequestList`'s own cached-seed step already uses (it only seeds
@@ -1734,8 +1750,11 @@ async fn github_list_pull_request_commits(
     }
 
     let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
-    let commits = github::api::list_pull_request_commits_for_display(
-        &host, &token, &owner, &repo, number, page,
+    let commits = github::quota::with_priority(
+        background,
+        github::api::list_pull_request_commits_for_display(
+            &host, &token, &owner, &repo, number, page,
+        ),
     )
     .await?;
     if page == 1 {
@@ -1943,6 +1962,7 @@ async fn github_list_pull_request_files(
     login: String,
     number: u64,
     head_sha: String,
+    background: Option<bool>,
 ) -> Result<Vec<(String, String, diff::FileDiff)>, String> {
     if let Ok(key) = cache_key(&repo_path) {
         let (lookup_key, sha) = (key.clone(), head_sha.clone());
@@ -1957,7 +1977,11 @@ async fn github_list_pull_request_files(
     }
 
     let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
-    let files = github::api::list_pull_request_files(&host, &token, &owner, &repo, number).await?;
+    let files = github::quota::with_priority(
+        background,
+        github::api::list_pull_request_files(&host, &token, &owner, &repo, number),
+    )
+    .await?;
     if let Ok(key) = cache_key(&repo_path) {
         let (sha, to_cache) = (head_sha.clone(), files.clone());
         cache_write(move || pr_cache::upsert_files(&key, number, &sha, &to_cache)).await;
@@ -1985,9 +2009,14 @@ async fn github_list_review_comments(
     repo_path: String,
     login: String,
     number: u64,
+    background: Option<bool>,
 ) -> Result<Vec<github::api::ReviewComment>, String> {
     let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
-    let comments = github::api::list_review_comments(&host, &token, &owner, &repo, number).await?;
+    let comments = github::quota::with_priority(
+        background,
+        github::api::list_review_comments(&host, &token, &owner, &repo, number),
+    )
+    .await?;
     if let Ok(key) = cache_key(&repo_path) {
         let to_cache = comments.clone();
         cache_write(move || pr_cache::upsert_comments(&key, number, &to_cache)).await;
@@ -2112,9 +2141,14 @@ async fn github_list_relevant_timeline_events(
     repo_path: String,
     login: String,
     number: u64,
+    background: Option<bool>,
 ) -> Result<Vec<github::api::IssueTimelineEvent>, String> {
     let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
-    github::api::list_relevant_timeline_events(&host, &token, &owner, &repo, number).await
+    github::quota::with_priority(
+        background,
+        github::api::list_relevant_timeline_events(&host, &token, &owner, &repo, number),
+    )
+    .await
 }
 
 #[tauri::command]
@@ -2123,10 +2157,14 @@ async fn github_list_issue_comments(
     login: String,
     number: u64,
     page: u32,
+    background: Option<bool>,
 ) -> Result<Vec<github::api::IssueComment>, String> {
     let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
-    let comments =
-        github::api::list_issue_comments(&host, &token, &owner, &repo, number, page).await?;
+    let comments = github::quota::with_priority(
+        background,
+        github::api::list_issue_comments(&host, &token, &owner, &repo, number, page),
+    )
+    .await?;
     // Only page 1 is mirrored to the SQLite cache — see `github_list_pull_request_commits`'s
     // identical reasoning.
     if page == 1 {
@@ -2177,9 +2215,14 @@ async fn github_list_reviews(
     login: String,
     number: u64,
     page: u32,
+    background: Option<bool>,
 ) -> Result<Vec<github::api::Review>, String> {
     let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
-    let reviews = github::api::list_reviews(&host, &token, &owner, &repo, number, page).await?;
+    let reviews = github::quota::with_priority(
+        background,
+        github::api::list_reviews(&host, &token, &owner, &repo, number, page),
+    )
+    .await?;
     // Only page 1 is mirrored to the SQLite cache — see `github_list_pull_request_commits`'s
     // identical reasoning.
     if page == 1 {
@@ -2301,9 +2344,14 @@ async fn github_list_issues(
     login: String,
     state: String,
     page: u32,
+    background: Option<bool>,
 ) -> Result<Vec<github::api::Issue>, String> {
     let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
-    let issues = github::api::list_issues(&host, &token, &owner, &repo, &state, page).await?;
+    let issues = github::quota::with_priority(
+        background,
+        github::api::list_issues(&host, &token, &owner, &repo, &state, page),
+    )
+    .await?;
     if let Ok(key) = cache_key(&repo_path) {
         let list = issues.clone();
         cache_write(move || pr_cache::upsert_issue_list(&key, &list)).await;
@@ -2327,9 +2375,14 @@ async fn github_get_issue(
     repo_path: String,
     login: String,
     number: u64,
+    background: Option<bool>,
 ) -> Result<github::api::Issue, String> {
     let (host, token, owner, repo) = github_resolve(&repo_path, &login).await?;
-    github::api::get_issue(&host, &token, &owner, &repo, number).await
+    github::quota::with_priority(
+        background,
+        github::api::get_issue(&host, &token, &owner, &repo, number),
+    )
+    .await
 }
 
 #[tauri::command]

@@ -4,6 +4,9 @@ import { api } from "@/lib/tauri";
 import { queryKeys } from "@/lib/queryKeys";
 import { useNetworkStore } from "@/store/useNetworkStore";
 import { invalidateRepoAfterSync, useRepoSyncing } from "@/hooks/queries/useGitSync";
+import { pollDelay } from "@/lib/pollInterval";
+import { refetchInBackground } from "@/lib/pollPriority";
+import { useRateLimitStore } from "@/store/useRateLimitStore";
 
 // The open-PR list refresh is a cheap REST GET — poll it fast right after opening the app or
 // switching repos (when "did anything change" is most likely to matter and most worth
@@ -78,11 +81,14 @@ export function useProviderSync(repoPath: string | null, login: string | null) {
 
     const refreshOpenPulls = () => {
       if (!login) return;
-      void queryClient.invalidateQueries({ queryKey: queryKeys.prList(repoPath, login, "open") });
+      const queryKey = queryKeys.prList(repoPath, login, "open");
+      void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
+      void refetchInBackground(queryClient, queryKey);
     };
 
     const runCheapCheck = async () => {
       if (cancelled || !isWindowVisible()) return;
+      if ((useRateLimitStore.getState().pausedUntil ?? 0) > Date.now()) return;
       refreshOpenPulls();
     };
 
@@ -95,7 +101,8 @@ export function useProviderSync(repoPath: string | null, login: string | null) {
     let cheapTimer: ReturnType<typeof setTimeout>;
     const scheduleCheapCheck = () => {
       const elapsed = Date.now() - burstStartedAt;
-      const delay = POLL_TIERS.find((tier) => elapsed < tier.maxElapsedMs)!.intervalMs;
+      const base = POLL_TIERS.find((tier) => elapsed < tier.maxElapsedMs)!.intervalMs;
+      const delay = pollDelay(base, { ...useRateLimitStore.getState(), now: Date.now() });
       cheapTimer = setTimeout(() => {
         void runCheapCheck().finally(() => {
           if (!cancelled) scheduleCheapCheck();

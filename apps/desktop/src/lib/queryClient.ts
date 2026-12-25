@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { useNetworkStore } from "@/store/useNetworkStore";
 import type { CacheLevel } from "@/lib/types";
+import { retryUnlessRateLimited } from "@/lib/rateLimit";
 
 // How long already-fetched, no-longer-viewed data (status, branches, log, diffs, stashes, ...)
 // stays in the in-memory query cache before being freed. The user-facing "cache_level" setting
@@ -57,7 +58,7 @@ function buildDefaultOptions(cacheLevel: CacheLevel) {
       gcTime: GC_TIME_BY_CACHE_LEVEL[cacheLevel],
       refetchOnWindowFocus: false,
       refetchOnReconnect: true,
-      retry: 1,
+      retry: retryUnlessRateLimited,
       networkMode: "always" as const,
     },
     mutations: {

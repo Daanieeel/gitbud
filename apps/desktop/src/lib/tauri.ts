@@ -321,9 +321,17 @@ export const api = {
     login: string,
     state: "open" | "closed" | "all",
     page: number,
-  ) => invoke<PullRequest[]>("github_list_pull_requests", { repoPath, login, state, page }),
-  githubGetPullRequest: (repoPath: string, login: string, number: number) =>
-    invoke<PullRequest>("github_get_pull_request", { repoPath, login, number }),
+    background?: boolean,
+  ) =>
+    invoke<PullRequest[]>("github_list_pull_requests", {
+      repoPath,
+      login,
+      state,
+      page,
+      background,
+    }),
+  githubGetPullRequest: (repoPath: string, login: string, number: number, background?: boolean) =>
+    invoke<PullRequest>("github_get_pull_request", { repoPath, login, number, background }),
   githubCreatePullRequest: (
     repoPath: string,
     login: string,
@@ -375,6 +383,7 @@ export const api = {
     number: number,
     headSha: string,
     page: number,
+    background?: boolean,
   ) =>
     invoke<PullRequestCommit[]>("github_list_pull_request_commits", {
       repoPath,
@@ -382,6 +391,7 @@ export const api = {
       number,
       page,
       headSha,
+      background,
     }),
   getCachedPullRequestCommits: (repoPath: string, number: number) =>
     invoke<PullRequestCommit[] | null>("get_cached_pull_request_commits", { repoPath, number }),
@@ -393,22 +403,45 @@ export const api = {
     }).then((rows): PullRequestFile[] =>
       rows.map(([filename, status, diff]) => ({ filename, status, diff })),
     ),
-  githubListRelevantTimelineEvents: (repoPath: string, login: string, number: number) =>
+  githubListRelevantTimelineEvents: (
+    repoPath: string,
+    login: string,
+    number: number,
+    background?: boolean,
+  ) =>
     invoke<IssueTimelineEvent[]>("github_list_relevant_timeline_events", {
       repoPath,
       login,
       number,
+      background,
     }),
-  githubListIssueComments: (repoPath: string, login: string, number: number, page: number) =>
-    invoke<IssueComment[]>("github_list_issue_comments", { repoPath, login, number, page }),
+  githubListIssueComments: (
+    repoPath: string,
+    login: string,
+    number: number,
+    page: number,
+    background?: boolean,
+  ) =>
+    invoke<IssueComment[]>("github_list_issue_comments", {
+      repoPath,
+      login,
+      number,
+      page,
+      background,
+    }),
   getCachedIssueComments: (repoPath: string, number: number) =>
     invoke<IssueComment[] | null>("get_cached_issue_comments", { repoPath, number }),
   githubCreateIssueComment: (repoPath: string, login: string, number: number, body: string) =>
     invoke<IssueComment>("github_create_issue_comment", { repoPath, login, number, body }),
   githubDeleteIssueComment: (repoPath: string, login: string, commentId: number) =>
     invoke<void>("github_delete_issue_comment", { repoPath, login, commentId }),
-  githubListReviews: (repoPath: string, login: string, number: number, page: number) =>
-    invoke<Review[]>("github_list_reviews", { repoPath, login, number, page }),
+  githubListReviews: (
+    repoPath: string,
+    login: string,
+    number: number,
+    page: number,
+    background?: boolean,
+  ) => invoke<Review[]>("github_list_reviews", { repoPath, login, number, page, background }),
   getCachedReviews: (repoPath: string, number: number) =>
     invoke<Review[] | null>("get_cached_reviews", { repoPath, number }),
   githubSubmitReview: (
@@ -489,11 +522,12 @@ export const api = {
     login: string,
     state: "open" | "closed" | "all",
     page: number,
-  ) => invoke<Issue[]>("github_list_issues", { repoPath, login, state, page }),
+    background?: boolean,
+  ) => invoke<Issue[]>("github_list_issues", { repoPath, login, state, page, background }),
   getCachedIssues: (repoPath: string, state: "open" | "closed" | "all") =>
     invoke<Issue[]>("get_cached_issues", { repoPath, state }),
-  githubGetIssue: (repoPath: string, login: string, number: number) =>
-    invoke<Issue>("github_get_issue", { repoPath, login, number }),
+  githubGetIssue: (repoPath: string, login: string, number: number, background?: boolean) =>
+    invoke<Issue>("github_get_issue", { repoPath, login, number, background }),
   githubCreateIssue: (
     repoPath: string,
     login: string,
@@ -585,12 +619,19 @@ export const api = {
     invoke<RepoMergeSettings>("github_get_repo_merge_settings", { repoPath, login, baseRef }),
   githubFindUserAvatarByEmail: (repoPath: string, login: string, email: string) =>
     invoke<string | null>("github_find_user_avatar_by_email", { repoPath, login, email }),
-  githubListPullRequestFiles: (repoPath: string, login: string, number: number, headSha: string) =>
+  githubListPullRequestFiles: (
+    repoPath: string,
+    login: string,
+    number: number,
+    headSha: string,
+    background?: boolean,
+  ) =>
     invoke<[string, string, FileDiff][]>("github_list_pull_request_files", {
       repoPath,
       login,
       number,
       headSha,
+      background,
     }).then((rows): PullRequestFile[] =>
       rows.map(([filename, status, diff]) => ({ filename, status, diff })),
     ),
@@ -641,8 +682,13 @@ export const api = {
       baseSha,
       headSha,
     }),
-  githubListReviewComments: (repoPath: string, login: string, number: number) =>
-    invoke<ReviewComment[]>("github_list_review_comments", { repoPath, login, number }),
+  githubListReviewComments: (
+    repoPath: string,
+    login: string,
+    number: number,
+    background?: boolean,
+  ) =>
+    invoke<ReviewComment[]>("github_list_review_comments", { repoPath, login, number, background }),
   githubReplyToReviewComment: (
     repoPath: string,
     login: string,
@@ -677,8 +723,8 @@ export const api = {
       side,
       body,
     }),
-  githubListCheckRuns: (repoPath: string, login: string, sha: string) =>
-    invoke<CheckRun[]>("github_list_check_runs", { repoPath, login, sha }),
+  githubListCheckRuns: (repoPath: string, login: string, sha: string, background?: boolean) =>
+    invoke<CheckRun[]>("github_list_check_runs", { repoPath, login, sha, background }),
   githubGetCommitVerification: (repoPath: string, login: string, sha: string) =>
     invoke<CommitVerification>("github_get_commit_verification", { repoPath, login, sha }),
   githubListUserRepos: (login: string) => invoke<GitHubRepo[]>("github_list_user_repos", { login }),

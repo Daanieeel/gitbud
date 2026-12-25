@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::auth::{api_base, graphql_base};
 use super::etag::Conditional;
 use super::events;
+use super::quota::{self, Budget, Gate, Priority};
 use super::token_cache::TokenCache;
 
 pub(super) const USER_AGENT: &str = "GitBud";
@@ -180,36 +181,8 @@ pub(super) async fn check(res: reqwest::Response) -> Result<reqwest::Response, S
 
 const MAX_RATE_LIMIT_RETRIES: u32 = 3;
 
-/// How long to back off before retrying, if `res` looks like a GitHub rate limit response:
-/// primary (429, or 403 with `X-RateLimit-Remaining: 0`) or secondary (403 with `Retry-After`,
-/// GitHub's signal for "too many requests too fast", distinct from the hourly primary limit).
-/// `None` for anything else, including a plain permission-denied 403, which must not be retried.
-fn rate_limit_wait(res: &reqwest::Response) -> Option<Duration> {
-    let status = res.status();
-    if status != StatusCode::TOO_MANY_REQUESTS && status != StatusCode::FORBIDDEN {
-        return None;
-    }
-    let header = |name: &str| res.headers().get(name).and_then(|v| v.to_str().ok());
-
-    if let Some(secs) = header("retry-after").and_then(|s| s.parse::<u64>().ok()) {
-        return Some(Duration::from_secs(secs.min(60)));
-    }
-    if header("x-ratelimit-remaining") == Some("0") {
-        if let Some(reset) = header("x-ratelimit-reset").and_then(|s| s.parse::<i64>().ok()) {
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0);
-            return Some(Duration::from_secs((reset - now).clamp(1, 60) as u64));
-        }
-    }
-    // A 429 with no informative headers at all still deserves one short backoff rather than an
-    // immediate raw error; a 403 with neither header is a normal permission failure.
-    (status == StatusCode::TOO_MANY_REQUESTS).then(|| Duration::from_secs(2))
-}
-
-/// Sends `builder`, transparently backing off and retrying on a GitHub rate limit, and turns a
-/// non-success status into an `Err`.
+/// Sends `builder` within the rate limit budget (see `quota.rs`) and turns a non-success status
+/// into an `Err`.
 pub(super) async fn send_checked(
     builder: reqwest::RequestBuilder,
 ) -> Result<reqwest::Response, String> {
@@ -230,7 +203,7 @@ fn reject_token(authorization: Option<&str>) -> Option<String> {
     ))
 }
 
-/// The retry-on-rate-limit loop behind `send_checked`, split out so callers that need to
+/// Everything behind `send_checked` but the status check, split out so callers that need to
 /// inspect the raw status themselves (e.g. `delete_branch`'s "already gone" 422) can do so
 /// before it's turned into an `Err`.
 pub(super) async fn send_with_retry(
@@ -243,44 +216,108 @@ pub(super) async fn send_with_retry(
         .get(AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
-    // Only GETs of a known account are revalidated: the account is part of the cache key.
-    let account = authorization
+    let login = authorization
         .as_deref()
         .and_then(|a| a.strip_prefix("Bearer "))
-        .and_then(|token| TokenCache::global().login_for(token))
-        .filter(|_| request.method() == Method::GET);
-    let conditional = match account {
+        .and_then(|token| TokenCache::global().login_for(token));
+    let budget = budget_of(request.url(), login.as_deref());
+    // Only GETs of a known account are revalidated: the account is part of the cache key.
+    let conditional = match login.filter(|_| request.method() == Method::GET) {
         Some(account) => Some(Conditional::prepare(account, &mut request).await),
         None => None,
     };
-    let res = execute(client, request, authorization.as_deref()).await?;
+    let res = execute(client, request, authorization.as_deref(), budget).await?;
     match conditional {
         Some(conditional) => conditional.apply(res).await,
         None => Ok(res),
     }
 }
 
+fn budget_of(url: &reqwest::Url, account: Option<&str>) -> Budget {
+    let host = url.host_str().unwrap_or_default();
+    let port = url.port().map(|p| format!(":{p}")).unwrap_or_default();
+    let resources = [
+        (url.path().ends_with("/graphql"), "graphql"),
+        (url.path().contains("/search/"), "search"),
+        (true, "core"),
+    ];
+    let resource = resources.into_iter().find(|(is, _)| *is).map(|(_, r)| r);
+    Budget {
+        host: format!("{host}{port}"),
+        account: account.unwrap_or_default().to_string(),
+        resource: resource.unwrap_or("core").to_string(),
+    }
+}
+
+/// For a 403/429: how long it asks to wait, if it is a rate limit at all. A 403 without the
+/// usual headers is a plain permission failure unless its body names a rate limit, so the body
+/// is read and the response rebuilt around it.
+async fn rate_limit_of(res: reqwest::Response) -> Result<(reqwest::Response, Option<u64>), String> {
+    let status = res.status();
+    if status != StatusCode::TOO_MANY_REQUESTS && status != StatusCode::FORBIDDEN {
+        return Ok((res, None));
+    }
+    let headers = res.headers().clone();
+    let is_429 = status == StatusCode::TOO_MANY_REQUESTS;
+    if let Some(wait) = quota::pause_secs(&headers, is_429, quota::now()) {
+        return Ok((res, Some(wait)));
+    }
+    let body = res.bytes().await.map_err(send_err)?.to_vec();
+    let is_limit = String::from_utf8_lossy(&body)
+        .to_lowercase()
+        .contains("rate limit");
+    let wait = quota::pause_secs(&headers, is_limit, quota::now());
+    let mut rebuilt = http::Response::new(body);
+    *rebuilt.status_mut() = status;
+    *rebuilt.headers_mut() = headers;
+    Ok((reqwest::Response::from(rebuilt), wait))
+}
+
+/// One request through the gate: waits for a slot, records the quota, and on a rate limit
+/// pauses the host. Only user-initiated requests retry, and only after a short wait; the slot
+/// is released while waiting.
 async fn execute(
     client: reqwest::Client,
     mut next: reqwest::Request,
     authorization: Option<&str>,
+    budget: Budget,
 ) -> Result<reqwest::Response, String> {
+    let gate = Gate::global();
+    let priority = quota::current_priority();
     let mut attempt = 0;
     loop {
+        if let Some(wait) = gate.admit(&budget, priority, quota::now())? {
+            tokio::time::sleep(wait).await;
+            continue;
+        }
+        let permit = gate.acquire(priority).await;
+        // A pause may have started while this request was queued.
+        if let Some(wait) = gate.admit(&budget, priority, quota::now())? {
+            drop(permit);
+            tokio::time::sleep(wait).await;
+            continue;
+        }
         let retry = next.try_clone();
         let res = client.execute(next).await.map_err(send_err)?;
+        drop(permit);
         if res.status() == StatusCode::UNAUTHORIZED {
             if let Some(message) = reject_token(authorization) {
                 return Err(message);
             }
         }
-        if attempt >= MAX_RATE_LIMIT_RETRIES {
-            return Ok(res);
-        }
-        let (Some(wait), Some(retry)) = (rate_limit_wait(&res), retry) else {
+        gate.record(&budget, res.headers(), quota::now());
+        let (res, wait) = rate_limit_of(res).await?;
+        let Some(wait) = wait else {
             return Ok(res);
         };
-        tokio::time::sleep(wait).await;
+        gate.pause(&budget.host, wait, quota::now());
+        let may_retry = priority == Priority::Interactive
+            && wait <= quota::MAX_INTERACTIVE_WAIT_SECS
+            && attempt < MAX_RATE_LIMIT_RETRIES;
+        let (true, Some(retry)) = (may_retry, retry) else {
+            return Err(quota::limit_message(wait));
+        };
+        tokio::time::sleep(Duration::from_secs(wait)).await;
         next = retry;
         attempt += 1;
     }
@@ -322,6 +359,74 @@ mod tests {
             assert!(error.contains("revoked-user"), "{error}");
             assert!(error.contains("please sign in again"), "{error}");
             assert!(matches!(cache.peek("revoked-user"), Some(Err(_))));
+        });
+    }
+
+    #[test]
+    fn a_rate_limit_pauses_the_host_for_background_requests() {
+        tauri::async_runtime::block_on(async {
+            let mock = Mock::start(|_, _| {
+                Reply::json(
+                    403,
+                    r#"{"message":"You have exceeded a secondary rate limit"}"#,
+                )
+            })
+            .await;
+            let gh = GhClient::with_base(&mock.url, "limited-token");
+            let first = send_checked(gh.get("/x")).await.err().unwrap_or_default();
+            assert!(first.contains("GitHub rate limit reached"), "{first}");
+            let background = quota::with_priority(Some(true), send_checked(gh.get("/y"))).await;
+            assert!(background.is_err_and(|e| e.starts_with("Skipped background")));
+            assert!(send_checked(gh.get("/z")).await.is_err());
+            assert_eq!(mock.requests().len(), 1);
+        });
+    }
+
+    #[test]
+    fn a_short_429_is_retried_for_the_user() {
+        tauri::async_runtime::block_on(async {
+            let mock = Mock::start(|_, index| match index {
+                0 => Reply::json(429, "{}").header("retry-after", 1),
+                _ => Reply::json(200, "{}"),
+            })
+            .await;
+            let gh = GhClient::with_base(&mock.url, "retry-token");
+            assert!(send_checked(gh.get("/x")).await.is_ok());
+            assert_eq!(mock.requests().len(), 2);
+        });
+    }
+
+    #[test]
+    fn the_reserve_stops_background_requests_only() {
+        tauri::async_runtime::block_on(async {
+            let mock = Mock::start(|_, _| {
+                Reply::json(200, "{}")
+                    .header("x-ratelimit-limit", 5000)
+                    .header("x-ratelimit-remaining", 100)
+                    .header("x-ratelimit-reset", quota::now() + 600)
+            })
+            .await;
+            let gh = GhClient::with_base(&mock.url, "reserve-token");
+            assert!(send_checked(gh.get("/x")).await.is_ok());
+            let background = quota::with_priority(Some(true), send_checked(gh.get("/x"))).await;
+            assert!(background.is_err());
+            assert!(send_checked(gh.get("/x")).await.is_ok());
+            assert_eq!(mock.requests().len(), 2);
+        });
+    }
+
+    #[test]
+    fn a_plain_403_is_not_a_rate_limit() {
+        tauri::async_runtime::block_on(async {
+            let mock = Mock::start(|_, _| Reply::json(403, r#"{"message":"Forbidden"}"#)).await;
+            let gh = GhClient::with_base(&mock.url, "plain-token");
+            let error = send_checked(gh.get("/x")).await.err().unwrap_or_default();
+            assert!(
+                error.contains("403") && error.contains("Forbidden"),
+                "{error}"
+            );
+            assert!(send_checked(gh.get("/x")).await.is_err());
+            assert_eq!(mock.requests().len(), 2);
         });
     }
 }

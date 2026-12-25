@@ -11,6 +11,8 @@ import { useGitHubStore } from "@/store/useGitHubStore";
 import { brokenReasonOf, isBrokenTokenError } from "@/lib/githubAuth";
 import type { IssueFilter } from "@/store/useIssueStore";
 import type { Issue } from "@/lib/types";
+import { isBackgroundFetch } from "@/lib/pollPriority";
+import { retryUnlessRateLimited } from "@/lib/rateLimit";
 
 const ISSUE_PAGE_SIZE = 50;
 
@@ -19,9 +21,11 @@ const ISSUE_PAGE_SIZE = 50;
 export function useIssueList(repoPath: string | null, login: string | null, filter: IssueFilter) {
   const queryClient = useQueryClient();
   const signedOut = useGitHubStore((s) => s.brokenLogin !== null && s.brokenLogin === login);
+  const queryKey = queryKeys.issueList(repoPath ?? "", login ?? "", filter);
   const query = useInfiniteQuery({
-    queryKey: queryKeys.issueList(repoPath ?? "", login ?? "", filter),
+    queryKey,
     queryFn: async ({ pageParam }) => {
+      const background = isBackgroundFetch(queryKey);
       if (!repoPath || !login) throw new Error("useIssueList: query ran while disabled");
       if (pageParam === 1) {
         try {
@@ -41,7 +45,7 @@ export function useIssueList(repoPath: string | null, login: string | null, filt
         throw new Error("Skipping GitHub request: already offline.");
       }
       try {
-        const issues = await api.githubListIssues(repoPath, login, filter, pageParam);
+        const issues = await api.githubListIssues(repoPath, login, filter, pageParam, background);
         useNetworkStore.getState().noteSuccess();
         return issues;
       } catch (err) {
@@ -57,7 +61,7 @@ export function useIssueList(repoPath: string | null, login: string | null, filt
     getNextPageParam: (lastPage, allPages) =>
       lastPage.length === ISSUE_PAGE_SIZE ? allPages.length + 1 : undefined,
     enabled: !!repoPath && !!login && !signedOut,
-    retry: 1,
+    retry: retryUnlessRateLimited,
   });
   const issues: Issue[] = query.data?.pages.flat() ?? [];
   return { ...query, issues };

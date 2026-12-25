@@ -4,6 +4,8 @@ import { queryKeys } from "@/lib/queryKeys";
 import { useNetworkStore } from "@/store/useNetworkStore";
 import { useRepoStore } from "@/store/useRepoStore";
 import type { CheckRun, PullRequest } from "@/lib/types";
+import { useBackgroundPoll } from "@/hooks/useBackgroundPoll";
+import { isBackgroundFetch } from "@/lib/pollPriority";
 
 // Check runs settle (queued -> in_progress -> completed) over minutes, so a short staleTime
 // is enough to dedupe the CI badge on a PR's list row and its merge dialog mounting/remounting
@@ -39,9 +41,12 @@ export function useCheckRuns(
   pollIntervalMs: number | null,
 ) {
   const queryClient = useQueryClient();
+  const queryKey = queryKeys.checkRuns(repoPath ?? "", login ?? "", sha ?? "");
+  useBackgroundPoll(queryKey, pollIntervalMs);
   return useQuery({
-    queryKey: queryKeys.checkRuns(repoPath ?? "", login ?? "", sha ?? ""),
+    queryKey,
     queryFn: async () => {
+      const background = isBackgroundFetch(queryKey);
       if (repoPath && sha) {
         try {
           const cached = await api.getCachedCheckRuns(repoPath, sha);
@@ -63,7 +68,7 @@ export function useCheckRuns(
       }
       if (!repoPath || !login || !sha) throw new Error("no repo/login/commit selected");
       try {
-        const runs = await api.githubListCheckRuns(repoPath, login, sha);
+        const runs = await api.githubListCheckRuns(repoPath, login, sha, background);
         useNetworkStore.getState().noteSuccess();
         return runs;
       } catch (err) {
@@ -73,6 +78,5 @@ export function useCheckRuns(
     },
     enabled: !!repoPath && !!login && !!sha,
     staleTime: CHECK_RUNS_STALE_MS,
-    refetchInterval: pollIntervalMs ?? false,
   });
 }

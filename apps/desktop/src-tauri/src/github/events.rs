@@ -8,6 +8,8 @@ static NOTIFIER: OnceLock<Notifier> = OnceLock::new();
 
 /// GitHub rejected an account's token; payload `{ "login": ... }`. Sent once per rejection.
 pub const AUTH_EXPIRED: &str = "github-auth-expired";
+/// The rate limit pause or low-quota state changed; payload `{ "paused_until", "low_until" }`.
+pub const RATE_LIMIT: &str = "github-rate-limit";
 
 pub fn set_notifier(notify: impl Fn(&'static str, serde_json::Value) + Send + Sync + 'static) {
     let _ = NOTIFIER.set(Box::new(notify));

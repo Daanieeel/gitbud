@@ -4,6 +4,8 @@ import { api } from "@/lib/tauri";
 import { queryKeys } from "@/lib/queryKeys";
 import { useNetworkStore } from "@/store/useNetworkStore";
 import type { PullRequest } from "@/lib/types";
+import { useBackgroundPoll } from "@/hooks/useBackgroundPoll";
+import { isBackgroundFetch } from "@/lib/pollPriority";
 
 /** The single-PR fetch behind the header/sidebar/conversation tab — GitHub's list-PRs endpoint
  * never returns `mergeable`/`mergeable_state`/full `requested_reviewers`/`assignees`/`milestone`
@@ -21,9 +23,12 @@ export function usePullRequestMeta(
   pollIntervalMs: number | null,
 ) {
   const number = pr?.number ?? null;
+  const queryKey = queryKeys.prMeta(repoPath ?? "", login ?? "", number ?? -1);
+  useBackgroundPoll(queryKey, pollIntervalMs);
   return useQuery({
-    queryKey: queryKeys.prMeta(repoPath ?? "", login ?? "", number ?? -1),
+    queryKey,
     queryFn: async () => {
+      const background = isBackgroundFetch(queryKey);
       if (!repoPath || !login || number === null) {
         throw new Error("usePullRequestMeta: query ran while disabled");
       }
@@ -31,7 +36,7 @@ export function usePullRequestMeta(
         throw new Error("Skipping GitHub request: already offline.");
       }
       try {
-        const meta = await api.githubGetPullRequest(repoPath, login, number);
+        const meta = await api.githubGetPullRequest(repoPath, login, number, background);
         useNetworkStore.getState().noteSuccess();
         return meta;
       } catch (err) {
@@ -41,7 +46,6 @@ export function usePullRequestMeta(
     },
     enabled: !!repoPath && !!login && number !== null,
     initialData: pr ?? undefined,
-    refetchInterval: pollIntervalMs ?? false,
   });
 }
 
