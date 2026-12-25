@@ -13,7 +13,7 @@ import { checkRunsPollMs } from "@/lib/pollInterval";
 // close together, without ever going stale enough to show a wrong result for long.
 const CHECK_RUNS_STALE_MS = 20_000;
 
-const SELECTED_PR_POLL_MS = 10_000;
+const SELECTED_PR_POLL_MS = 45_000;
 
 /** Whether the Pull Requests tab is the active tab — CI polling only ever runs there; switching
  * to Changes/History stops it. */
@@ -62,7 +62,7 @@ export function useCheckRuns(
       }
       // Same centralized offline check as usePullRequestList (useNetworkStore) — skip straight
       // to the error path instead of re-firing a network call that's just going to hang out to
-      // its connect timeout again, especially since this can poll every 10-60s.
+      // its connect timeout again, especially since this polls.
       if (useNetworkStore.getState().shouldSkip()) {
         throw new Error("Skipping GitHub request: already offline.");
       }

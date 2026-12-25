@@ -1,5 +1,6 @@
 use super::client;
 use super::etag;
+use super::session::{self, Session};
 use super::token_cache::TokenCache;
 use crate::process_ext::NoWindowExt;
 use serde::{Deserialize, Serialize};
@@ -10,13 +11,10 @@ const KEYRING_SERVICE: &str = "com.gitbud.app";
 /// The default client ID, used unless the user configures their own in Settings. It is public,
 /// not a secret: the device flow needs no client secret.
 ///
-/// App type (#109): this is the GitHub CLI's OAuth App ("The \"GitHub CLI\" OAuth app" in
-/// cli/cli's `internal/authflow/flow.go`), not a GitHub App (whose client IDs start with `Iv1.`
-/// or `Iv23`). OAuth App tokens don't expire on a schedule and come without a refresh token, so
-/// there is no refresh flow; `scope` applies, and the broad `repo` scope is what private
-/// repositories require. A revoked token answers 401 and leads to signing in again. A user who
-/// configures their own GitHub App with expiring tokens gets the same sign-in-again prompt when
-/// a token expires.
+/// This is the GitHub CLI's OAuth App ("The \"GitHub CLI\" OAuth app" in cli/cli's
+/// `internal/authflow/flow.go`). Its tokens don't expire. Tokens of an app that does hand out
+/// expiring ones are refreshed (see `session.rs`). `scope` applies to OAuth Apps only, and the
+/// broad `repo` scope is what private repositories require.
 const DEFAULT_CLIENT_ID: &str = "178c6fc778ccc68e1d6a";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -162,24 +160,66 @@ fn read_keychain(login: &str) -> Result<String, String> {
         .map_err(|_| format!("GitHub sign-in for {login} is no longer available (its token is missing from the system keychain), please sign in again."))
 }
 
+fn write_keychain(login: &str, stored: &str) -> Result<(), String> {
+    keyring::Entry::new(KEYRING_SERVICE, login)
+        .and_then(|entry| entry.set_password(stored))
+        .map_err(|e| format!("could not store token in OS keychain: {e}"))
+}
+
 /// The account's token, from memory after the first keychain read of the session. Blocking on
 /// that first read, so async code must use `get_token_async`.
 pub fn get_token(login: &str) -> Result<String, String> {
     TokenCache::global()
-        .get_with(login, || read_keychain(login))
+        .get_with(login, || Ok(session::load(login, &read_keychain(login)?)))
         .map(|secret| secret.expose().to_string())
 }
 
 /// `get_token` that never blocks an async worker: a cache hit returns directly, a miss reads the
-/// keychain (which may open an OS prompt) on the blocking pool.
+/// keychain (which may open an OS prompt) on the blocking pool. An expiring token is renewed
+/// first.
 pub async fn get_token_async(login: &str) -> Result<String, String> {
-    if let Some(cached) = TokenCache::global().peek(login) {
-        return cached.map(|secret| secret.expose().to_string());
+    let token = match TokenCache::global().peek(login) {
+        Some(cached) => cached?.expose().to_string(),
+        None => {
+            let login = login.to_string();
+            tauri::async_runtime::spawn_blocking(move || get_token(&login))
+                .await
+                .map_err(|e| e.to_string())??
+        }
+    };
+    if session::due(login).is_none() {
+        return Ok(token);
     }
-    let login = login.to_string();
-    tauri::async_runtime::spawn_blocking(move || get_token(&login))
-        .await
-        .map_err(|e| e.to_string())?
+    renew(login, token).await
+}
+
+async fn renew(login: &str, token: String) -> Result<String, String> {
+    // A refresh token works once, so only one renewal may run at a time.
+    static RENEWING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _guard = RENEWING.lock().await;
+    let Some(old) = session::due(login) else {
+        // Another request renewed it while this one waited.
+        return get_token(login);
+    };
+    let url = format!("{}/login/oauth/access_token", web_base(&get_host()?));
+    match session::refresh(&url, &old).await {
+        Ok(new) => {
+            let access = new.access_token.clone();
+            let (owner, stored) = (login.to_string(), new.encode()?);
+            // In memory first: the old refresh token is spent even if the keychain write fails.
+            session::set(login, Some(new));
+            TokenCache::global().put(login, &access);
+            tauri::async_runtime::spawn_blocking(move || write_keychain(&owner, &stored))
+                .await
+                .map_err(|e| e.to_string())??;
+            Ok(access)
+        }
+        Err(session::RefreshError::Refused) => Err(client::reject(&token)
+            .unwrap_or_else(|| "GitHub sign-in expired, please sign in again.".to_string())),
+        // Renewal starts early, so the current token usually outlives a short outage.
+        Err(session::RefreshError::Unreachable(_)) if !old.expired() => Ok(token),
+        Err(session::RefreshError::Unreachable(error)) => Err(error),
+    }
 }
 
 /// Cheap existence check for `get_token`, used to prune accounts whose keychain entry has
@@ -194,6 +234,7 @@ pub fn remove_account(login: &str) -> Result<Vec<Account>, String> {
         let _ = entry.delete_credential();
     }
     TokenCache::global().forget(login);
+    session::set(login, None);
     etag::forget_account(login);
     let mut accounts = list_accounts()?;
     accounts.retain(|a| a.login != login);
@@ -228,10 +269,17 @@ pub fn update_commit_identity(
     Ok(accounts)
 }
 
-fn save_account(account: Account, token: &str) -> Result<Vec<Account>, String> {
-    keyring::Entry::new(KEYRING_SERVICE, &account.login)
-        .and_then(|entry| entry.set_password(token))
-        .map_err(|e| format!("could not store token in OS keychain: {e}"))?;
+fn save_account(
+    account: Account,
+    token: &str,
+    renewable: Option<Session>,
+) -> Result<Vec<Account>, String> {
+    let stored = match &renewable {
+        Some(session) => session.encode()?,
+        None => token.to_string(),
+    };
+    write_keychain(&account.login, &stored)?;
+    session::set(&account.login, renewable);
     TokenCache::global().put(&account.login, token);
 
     let mut accounts = list_accounts()?;
@@ -243,7 +291,11 @@ fn save_account(account: Account, token: &str) -> Result<Vec<Account>, String> {
 
 /// Fetches the account for a token and persists it (keychain + accounts.json). Shared by
 /// both the device-flow success path and `gh` CLI token detection.
-async fn complete_login(host: &str, token: &str) -> Result<Account, String> {
+async fn complete_login(
+    host: &str,
+    token: &str,
+    renewable: Option<Session>,
+) -> Result<Account, String> {
     let user = client::http()
         .get(format!("{}/user", api_base(host)))
         .header("Authorization", format!("Bearer {token}"))
@@ -266,7 +318,7 @@ async fn complete_login(host: &str, token: &str) -> Result<Account, String> {
         avatar_url: user.avatar_url,
         email,
     };
-    save_account(account.clone(), token)?;
+    save_account(account.clone(), token, renewable)?;
     Ok(account)
 }
 
@@ -289,7 +341,7 @@ pub async fn detect_gh_cli() -> Result<Option<Account>, String> {
     if token.is_empty() {
         return Ok(None);
     }
-    complete_login(&host, &token).await.map(Some)
+    complete_login(&host, &token, None).await.map(Some)
 }
 
 pub async fn start_device_flow(host: &str, client_id: &str) -> Result<DeviceCodeResponse, String> {
@@ -315,11 +367,25 @@ pub async fn start_device_flow(host: &str, client_id: &str) -> Result<DeviceCode
         .map_err(|e| e.to_string())
 }
 
-#[derive(Debug, Deserialize)]
-struct AccessTokenResponse {
-    access_token: Option<String>,
-    error: Option<String>,
+#[derive(Deserialize)]
+pub(super) struct AccessTokenResponse {
+    pub access_token: Option<String>,
+    pub expires_in: Option<u64>,
+    pub refresh_token: Option<String>,
+    pub error: Option<String>,
     interval: Option<u32>,
+}
+
+impl AccessTokenResponse {
+    /// What is needed to renew the token; `None` when it doesn't expire.
+    pub fn session(&self, client_id: &str) -> Option<Session> {
+        Some(Session {
+            access_token: self.access_token.clone()?,
+            expires_at: super::quota::now() + self.expires_in?,
+            refresh_token: self.refresh_token.clone()?,
+            client_id: client_id.to_string(),
+        })
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -342,7 +408,7 @@ pub async fn poll_device_flow(
     let res = request_access_token(&url, client_id, device_code).await?;
 
     if let Some(token) = &res.access_token {
-        let account = complete_login(host, token).await?;
+        let account = complete_login(host, token, res.session(client_id)).await?;
         return Ok(PollResult::Success { account });
     }
     poll_state(res)

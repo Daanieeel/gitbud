@@ -1569,6 +1569,30 @@ async fn github_pr_fingerprints(
     .await
 }
 
+/// Follows GitHub's own change events for one PR, replacing the one followed before.
+#[tauri::command]
+async fn github_watch_pull_request(
+    repo_path: String,
+    login: String,
+    number: u64,
+) -> Result<(), String> {
+    let (host, _, owner, repo) = github_resolve(&repo_path, &login).await?;
+    github::pr_events::watch(github::pr_events::Target {
+        repo_path,
+        login,
+        host,
+        owner,
+        repo,
+        number,
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn github_unwatch_pull_request() {
+    github::pr_events::unwatch();
+}
+
 #[tauri::command]
 async fn get_cached_pull_requests(
     repo_path: String,
@@ -3386,6 +3410,8 @@ pub fn run() {
             github_download_release_asset,
             checkout_tag,
             github_pr_fingerprints,
+            github_watch_pull_request,
+            github_unwatch_pull_request,
             get_cached_check_runs,
             cache_avatar,
             get_cached_avatar,

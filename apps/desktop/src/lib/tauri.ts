@@ -801,6 +801,9 @@ export const api = {
   checkoutTag: (repoPath: string, name: string) => invoke<void>("checkout_tag", { repoPath, name }),
   githubPrFingerprints: (repoPath: string, login: string, background?: boolean) =>
     invoke<PrFingerprints>("github_pr_fingerprints", { repoPath, login, background }),
+  githubWatchPullRequest: (repoPath: string, login: string, number: number) =>
+    invoke<void>("github_watch_pull_request", { repoPath, login, number }),
+  githubUnwatchPullRequest: () => invoke<void>("github_unwatch_pull_request"),
   githubListCheckRuns: (repoPath: string, login: string, sha: string, background?: boolean) =>
     invoke<CheckRun[]>("github_list_check_runs", { repoPath, login, sha, background }),
   githubGetCommitVerification: (repoPath: string, login: string, sha: string) =>

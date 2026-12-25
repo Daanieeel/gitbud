@@ -11,6 +11,9 @@ pub const AUTH_EXPIRED: &str = "github-auth-expired";
 /// The rate limit pause or low-quota state changed; payload `{ "paused_until", "low_until" }`.
 pub const RATE_LIMIT: &str = "github-rate-limit";
 
+/// GitHub reported a change to the watched PR; payload `{ "repo_path", "number" }`.
+pub const PR_CHANGED: &str = "github-pr-changed";
+
 pub fn set_notifier(notify: impl Fn(&'static str, serde_json::Value) + Send + Sync + 'static) {
     let _ = NOTIFIER.set(Box::new(notify));
 }

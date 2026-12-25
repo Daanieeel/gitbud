@@ -8,6 +8,7 @@ import { ChecksTab } from "./tabs/ChecksTab";
 import { FilesTab } from "./tabs/FilesTab";
 import { MergePRDialog } from "./MergePRDialog";
 import { usePRStore } from "@/store/usePRStore";
+import { usePullRequestEvents } from "@/hooks/usePullRequestEvents";
 import { usePullRequestMeta } from "@/hooks/queries/usePullRequestMeta";
 import { usePullRequestDetail } from "@/hooks/queries/usePullRequests";
 import { usePullRequestCommits } from "@/hooks/queries/usePRCommits";
@@ -32,6 +33,7 @@ export function PRDetail({ repoPath, login, pr: listPr }: PRDetailProps) {
   const pollIntervalMs = prPollIntervalMs(listPr, isPrTabActive, true);
 
   const { data: pr = listPr } = usePullRequestMeta(repoPath, login, listPr, pollIntervalMs);
+  usePullRequestEvents(repoPath, login, pr.number, pr.head_sha, pollIntervalMs !== null);
   const { data: detail } = usePullRequestDetail(repoPath, login, pr.number, pr.head_sha);
   const { commits } = usePullRequestCommits(repoPath, login, pr.number, pr.head_sha);
   const { data: checkRuns = null } = useCheckRuns(repoPath, login, pr.head_sha, pollIntervalMs);

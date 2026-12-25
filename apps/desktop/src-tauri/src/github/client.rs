@@ -43,7 +43,7 @@ pub(super) fn http() -> &'static reqwest::Client {
 /// "error sending request for url (...): error trying to connect: dns error: ...", readable to
 /// a developer, not a user. Collapse those into one plain sentence; anything else falls back to
 /// the raw message.
-fn send_err(err: reqwest::Error) -> String {
+pub(super) fn send_err(err: reqwest::Error) -> String {
     if err.is_timeout() {
         "GitHub request timed out, check your internet connection.".to_string()
     } else if err.is_connect() {
@@ -192,7 +192,11 @@ pub(super) async fn send_checked(
 /// A 401 means the token was revoked or is invalid: drop it from the cache, tell the frontend
 /// (once), and report which account has to sign in again.
 fn reject_token(authorization: Option<&str>) -> Option<String> {
-    let token = authorization?.strip_prefix("Bearer ")?;
+    reject(authorization?.strip_prefix("Bearer ")?)
+}
+
+/// `reject_token` for a bare token.
+pub(super) fn reject(token: &str) -> Option<String> {
     let cache = TokenCache::global();
     for login in cache.reject(token) {
         events::emit(events::AUTH_EXPIRED, serde_json::json!({ "login": login }));

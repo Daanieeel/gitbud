@@ -1,13 +1,32 @@
-import type { CheckRun, PullRequest } from "@/lib/types";
+import type { CheckRun, PrFingerprints, PullRequest } from "@/lib/types";
 
-/** The least time between two polls of each kind of PR data. Each hook takes the caller's
- * interval (10s for the open PR) and never goes below these. */
+// Polling is only the safety net: GitHub reports changes to the open PR itself where it can (see
+// `usePullRequestEvents`), and coming back to the window refreshes at once. So the intervals are
+// slow. Each hook takes the caller's interval (45s for the open PR) and never goes below these.
 const IDLE_CHECKS_POLL_MS = 60_000;
-export const CONVERSATION_POLL_MS = 30_000;
+export const CONVERSATION_POLL_MS = 60_000;
 export const TIMELINE_POLL_MS = 60_000;
-const META_POLL_MS = 30_000;
+const META_POLL_MS = 60_000;
+/** GitHub works out within seconds whether a PR can be merged. */
+const MERGEABLE_POLL_MS = 10_000;
 
-/** Check runs: fast only while something is queued or running. */
+/** Nothing refreshes more often than this, however often the user switches windows or GitHub
+ * reports a change. */
+export const REFRESH_FLOOR_MS = 10_000;
+
+const OPEN_PULLS_POLL_MS = 60_000;
+const QUIET_PULLS_POLL_MS = 5 * 60_000;
+const QUIET_AFTER_MS = 30 * 60_000;
+
+/** The change check over all open PRs: rare once none of them has moved for a while. */
+export function openPullsPollMs(known: PrFingerprints | undefined, now: number): number {
+  const active = known?.prs.some(
+    (pr) => pr.ci_state === "PENDING" || now - Date.parse(pr.updated_at) < QUIET_AFTER_MS,
+  );
+  return active === false ? QUIET_PULLS_POLL_MS : OPEN_PULLS_POLL_MS;
+}
+
+/** Check runs: faster only while something is queued or running. */
 export function checkRunsPollMs(runs: CheckRun[] | undefined, baseMs: number): number {
   const running = runs?.some((run) => run.status !== "completed") ?? false;
   return running ? baseMs : Math.max(baseMs, IDLE_CHECKS_POLL_MS);
@@ -19,7 +38,7 @@ export function prMetaPollMs(
   baseMs: number,
 ): number {
   const computing = pr?.state === "open" && pr.mergeable === null;
-  return computing ? baseMs : Math.max(baseMs, META_POLL_MS);
+  return computing ? MERGEABLE_POLL_MS : Math.max(baseMs, META_POLL_MS);
 }
 
 /** What the app currently knows that should slow polling down. */

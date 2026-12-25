@@ -209,14 +209,20 @@ impl Gate {
         {
             budget.resource = resource.to_string();
         }
-        self.lock().quotas.insert(
-            budget,
-            Quota {
-                limit,
-                remaining,
-                reset,
-            },
-        );
+        {
+            let mut state = self.lock();
+            // Answers arrive out of order: within one window the balance only goes down.
+            let known = state.quotas.get(&budget).filter(|q| q.reset == reset);
+            let remaining = known.map_or(remaining, |q| q.remaining.min(remaining));
+            state.quotas.insert(
+                budget,
+                Quota {
+                    limit,
+                    remaining,
+                    reset,
+                },
+            );
+        }
         self.announce(now);
     }
 
@@ -295,6 +301,9 @@ mod tests {
         gate.record(&b, &quota("500"), 1000);
         assert!(gate.admit(&b, Priority::Background, 1000).is_err());
         assert_eq!(gate.admit(&b, Priority::Interactive, 1000), Ok(None));
+        // A late answer from before the balance dropped doesn't lift the reserve.
+        gate.record(&b, &quota("501"), 1000);
+        assert!(gate.admit(&b, Priority::Background, 1000).is_err());
         // The quota window has reset.
         assert_eq!(gate.admit(&b, Priority::Background, 2000), Ok(None));
     }
