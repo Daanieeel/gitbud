@@ -11,6 +11,8 @@ import type { RepoEntry } from "@/lib/types";
  * back on whatever repo happens to be first in the sidebar. */
 const LAST_REPO_KEY = "last-selected-repo";
 
+export type RepoTab = "changes" | "history" | "pulls" | "issues" | "releases";
+
 interface RepoState {
   repos: RepoEntry[];
   selectedRepo: string | null;
@@ -28,14 +30,14 @@ interface RepoState {
   commitDescription: string;
   amending: boolean;
 
-  activeTab: "changes" | "history" | "pulls" | "issues";
+  activeTab: RepoTab;
 
   globalListenersReady: boolean;
 
   initGlobalListeners: () => Promise<void>;
   loadRepos: () => Promise<void>;
   selectRepo: (path: string) => Promise<void>;
-  setActiveTab: (tab: "changes" | "history" | "pulls" | "issues") => void;
+  setActiveTab: (tab: RepoTab) => void;
 
   selectFile: (path: string | null) => void;
   setCommitSummary: (value: string) => void;

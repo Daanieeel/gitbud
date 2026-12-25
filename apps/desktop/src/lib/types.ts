@@ -397,6 +397,41 @@ export interface JobLog {
   omitted_bytes: number;
 }
 
+export interface ReleaseAsset {
+  id: string;
+  name: string;
+  size: number;
+  download_count: number | null;
+  url: string;
+}
+
+export interface Release {
+  id: string;
+  name: string;
+  tag: string;
+  body: string | null;
+  author_login: string | null;
+  author_avatar_url: string | null;
+  created_at: string;
+  published_at: string | null;
+  draft: boolean;
+  prerelease: boolean;
+  latest: boolean;
+  url: string;
+  target: string;
+  assets: ReleaseAsset[];
+}
+
+export interface ReleasePage {
+  releases: Release[];
+  has_more: boolean;
+}
+
+export interface ReleaseCommit {
+  sha: string;
+  summary: string;
+}
+
 export interface CommitVerification {
   verified: boolean;
   reason: string;
