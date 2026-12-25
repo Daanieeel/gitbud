@@ -9,6 +9,7 @@ mod hunk;
 mod image_diff;
 mod lfs;
 mod merge3;
+mod package_manager;
 mod pr_cache;
 mod process_ext;
 mod rebase;
@@ -22,6 +23,7 @@ mod stash;
 mod submodules;
 mod system;
 mod tags;
+mod tool_path;
 mod watch;
 mod workspaces;
 mod worktrees;
@@ -825,13 +827,6 @@ async fn has_gpg() -> bool {
     tauri::async_runtime::spawn_blocking(signing::has_gpg)
         .await
         .unwrap_or(false)
-}
-
-#[tauri::command]
-async fn install_gpg_via_brew() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(signing::install_gpg_via_brew)
-        .await
-        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -2653,6 +2648,7 @@ async fn stop_watch(app: AppHandle, repo_path: String) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    tool_path::extend_process_path();
     tauri::Builder::default()
         .manage(AppState::default())
         .plugin(tauri_plugin_opener::init())
@@ -2905,7 +2901,9 @@ pub fn run() {
             get_conflict_sides,
             resolve_conflict_with_content,
             has_gpg,
-            install_gpg_via_brew,
+            package_manager::get_install_plan,
+            package_manager::install_tool,
+            package_manager::has_lfs_binary,
             list_gpg_keys,
             generate_gpg_key,
             generate_ssh_signing_key,

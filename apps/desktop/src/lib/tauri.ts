@@ -10,6 +10,9 @@ import type {
   ClosingIssueRef,
   CommitDetail,
   CommitEntry,
+  InstallableTool,
+  InstallOutcome,
+  InstallPlan,
   ConflictSides,
   CommitSearchResult,
   CommitVerification,
@@ -85,7 +88,9 @@ export const api = {
     invoke<void>("resolve_conflict_with_content", { repoPath, path, content }),
 
   hasGpg: () => invoke<boolean>("has_gpg"),
-  installGpgViaBrew: () => invoke<void>("install_gpg_via_brew"),
+  getInstallPlan: (tool: InstallableTool) => invoke<InstallPlan>("get_install_plan", { tool }),
+  installTool: (tool: InstallableTool) => invoke<InstallOutcome>("install_tool", { tool }),
+  hasLfsBinary: () => invoke<boolean>("has_lfs_binary"),
   listGpgKeys: () => invoke<[string, string][]>("list_gpg_keys"),
   generateGpgKey: (name: string, email: string) =>
     invoke<string>("generate_gpg_key", { name, email }),
