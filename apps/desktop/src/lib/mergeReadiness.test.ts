@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mergeReadiness } from "./mergeReadiness";
+import { conflictState, mergeReadiness } from "./mergeReadiness";
 import type { CheckRun, CompareResult, PullRequest } from "./types";
 import type { ReviewerStatus } from "./reviewerStatus";
 
@@ -102,5 +102,23 @@ describe("mergeReadiness", () => {
     expect(result.canMerge).toBe(true);
     expect(result.checksState).toBe("none");
     expect(result.reviewsState).toBe("met");
+  });
+});
+
+describe("conflictState", () => {
+  it("is conflicted when GitHub says it cannot merge", () => {
+    expect(conflictState({ mergeable: false, mergeable_state: null })).toBe("conflicted");
+  });
+
+  it("is conflicted on a dirty merge state", () => {
+    expect(conflictState({ mergeable: null, mergeable_state: "dirty" })).toBe("conflicted");
+  });
+
+  it("stays unknown while GitHub is still computing", () => {
+    expect(conflictState({ mergeable: null, mergeable_state: "unknown" })).toBe("unknown");
+  });
+
+  it("is clean when mergeable, even if blocked by branch protection", () => {
+    expect(conflictState({ mergeable: true, mergeable_state: "blocked" })).toBe("clean");
   });
 });

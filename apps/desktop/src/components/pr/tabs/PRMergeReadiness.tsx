@@ -8,7 +8,14 @@ import {
   useUpdatePullRequestBranch,
 } from "@/hooks/queries/usePRMergeReadiness";
 import { deriveReviewerStatus } from "@/lib/reviewerStatus";
-import { mergeReadiness, type ChecksState, type ConflictState } from "@/lib/mergeReadiness";
+import {
+  conflictChecksExplanation,
+  mergeReadiness,
+  type ChecksState,
+  type ConflictState,
+} from "@/lib/mergeReadiness";
+import { ConflictNotice } from "../ConflictNotice";
+import { cn } from "@gitbud/ui/utils";
 import type { PullRequest } from "@/lib/types";
 
 interface PRMergeReadinessProps {
@@ -37,6 +44,18 @@ const CONFLICT_LABEL = {
   unknown: "Checking for conflicts…",
 } satisfies Record<ConflictState, string>;
 
+const CONFLICT_ICON = {
+  clean: CheckCircle2Icon,
+  conflicted: TriangleAlertIcon,
+  unknown: CircleDashedIcon,
+} satisfies Record<ConflictState, typeof CheckCircle2Icon>;
+
+const CONFLICT_COLOR = {
+  clean: "text-positive",
+  conflicted: "text-destructive",
+  unknown: "text-caution",
+} satisfies Record<ConflictState, string>;
+
 /** Not shown at all once the PR is closed/merged — nothing here is actionable anymore. */
 export function PRMergeReadiness({ repoPath, login, pr }: PRMergeReadinessProps) {
   const isPrTabActive = useIsPrTabActive();
@@ -60,6 +79,7 @@ export function PRMergeReadiness({ repoPath, login, pr }: PRMergeReadinessProps)
   );
 
   const ChecksIcon = CHECKS_ICON[readiness.checksState];
+  const ConflictIcon = CONFLICT_ICON[readiness.conflictState];
 
   return (
     <div className="flex flex-col gap-2 rounded-md border border-border p-3 text-sm">
@@ -87,19 +107,22 @@ export function PRMergeReadiness({ repoPath, login, pr }: PRMergeReadinessProps)
             : "Waiting on required reviews"}
         </span>
       </div>
-      <div className="flex items-center gap-2">
-        {readiness.conflictState === "conflicted" ? (
-          <TriangleAlertIcon className="size-4 shrink-0 text-destructive" />
-        ) : (
-          <CheckCircle2Icon
-            className={`size-4 shrink-0 ${
-              readiness.conflictState === "clean" ? "text-accent-green" : "text-accent-yellow"
-            }`}
+      {readiness.conflictState === "conflicted" ? (
+        <ConflictNotice
+          repoPath={repoPath}
+          pr={pr}
+          title={CONFLICT_LABEL.conflicted}
+          detail={conflictChecksExplanation(pr.base_ref)}
+        />
+      ) : (
+        <div className="flex items-center gap-2">
+          <ConflictIcon
+            className={cn("size-4 shrink-0", CONFLICT_COLOR[readiness.conflictState])}
           />
-        )}
-        <span>{CONFLICT_LABEL[readiness.conflictState]}</span>
-      </div>
-      {readiness.behindBy > 0 && (
+          <span>{CONFLICT_LABEL[readiness.conflictState]}</span>
+        </div>
+      )}
+      {readiness.behindBy > 0 && readiness.conflictState !== "conflicted" && (
         <div className="flex items-center justify-between gap-2 rounded-md bg-accent-yellow/10 p-2">
           <span className="text-accent-yellow">
             This branch is {readiness.behindBy} commit{readiness.behindBy > 1 ? "s" : ""} behind{" "}

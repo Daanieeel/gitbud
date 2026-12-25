@@ -278,6 +278,8 @@ export const api = {
     invoke<AheadBehind | null>("get_upstream_ahead_behind", { repoPath, branch }),
   syncUpstream: (repoPath: string, branch: string) =>
     invoke<void>("sync_upstream", { repoPath, branch }),
+  checkoutPullRequestBranch: (repoPath: string, number: number, headRef: string, headSha: string) =>
+    invoke<string>("checkout_pull_request_branch", { repoPath, number, headRef, headSha }),
   checkoutPullRequest: (repoPath: string, number: number) =>
     invoke<string>("checkout_pull_request", { repoPath, number }),
 

@@ -1232,6 +1232,23 @@ async fn checkout_pull_request(
     .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn checkout_pull_request_branch(
+    app: AppHandle,
+    repo_path: String,
+    number: u64,
+    head_ref: String,
+    head_sha: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        git_shell::checkout_pull_request_branch(
+            &app, &repo_path, number, &head_ref, &head_sha, &repo_path,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 // --- github: auth ---
 
 #[tauri::command]
@@ -2941,6 +2958,7 @@ pub fn run() {
             get_upstream_ahead_behind,
             sync_upstream,
             checkout_pull_request,
+            checkout_pull_request_branch,
             path_exists,
             open_in_terminal,
             open_in_editor,
