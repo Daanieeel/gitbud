@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { cn } from "../../lib/utils";

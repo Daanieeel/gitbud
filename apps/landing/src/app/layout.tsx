@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { getMessages, defaultLocale } from "@/i18n/get-messages";
 import { siteUrl } from "@/lib/site";
+import { Footer } from "@/components/footer";
 import { Nav } from "@/components/nav";
-import { NetlifyBadge } from "@/components/netlify-badge";
 import { ThemeProvider } from "@/components/theme-provider";
 import "@gitbud/ui/fonts";
 import "./globals.css";
@@ -47,7 +47,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         >
           <Nav />
           {children}
-          <NetlifyBadge />
+          <Footer />
         </ThemeProvider>
       </body>
     </html>

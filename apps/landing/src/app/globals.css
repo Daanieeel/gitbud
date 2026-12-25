@@ -13,3 +13,259 @@ body {
 html {
   scroll-behavior: smooth;
 }
+
+/* One pair of outer margins for every section. */
+@utility frame {
+  width: 100%;
+  max-width: 92rem;
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 3vw, 2.5rem);
+}
+
+/* The one step off the page ground that sets surfaces apart. */
+@utility tone {
+  background-color: color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
+/* The brand's blue as a flat field, for the editor in the first screen. */
+@utility stage {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+}
+
+@utility hero-title {
+  font-size: clamp(2.6rem, 7.1vw, 7.25rem);
+  line-height: 0.98;
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+@utility section-title {
+  font-size: clamp(2.1rem, 4.6vw, 4.5rem);
+  line-height: 1.02;
+  font-weight: 640;
+  letter-spacing: -0.038em;
+  text-wrap: balance;
+}
+
+@utility text-link {
+  font-weight: 500;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  transition: opacity 150ms;
+  border-radius: var(--radius-xs);
+
+  &:hover {
+    opacity: 0.65;
+  }
+}
+
+/* Views stacked in one grid cell: the active one fades over the others. */
+@utility shot-layer {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 350ms ease,
+    visibility 350ms;
+
+  &.is-active {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+
+/* A window without its sidebar, the left fifth and the least interesting part of it. */
+@utility story-crop {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  aspect-ratio: 4 / 3;
+  background-color: var(--background);
+
+  & img {
+    position: absolute;
+    top: 0;
+    right: 0;
+    height: 100%;
+    width: 125.8%;
+    object-fit: cover;
+    object-position: right top;
+  }
+
+  @media (min-width: 64rem) {
+    aspect-ratio: auto;
+  }
+}
+
+@utility cell-shot {
+  & img {
+    transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .group:hover & img {
+    transform: translate3d(-1rem, 0, 0);
+  }
+}
+
+.hero-swap {
+  display: inline-block;
+  animation: hero-swap 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes hero-swap {
+  from {
+    transform: translateY(0.35em);
+    opacity: 0;
+  }
+}
+
+/* The release graph: main is the bar on the left, a branch curves out of it and back into it. */
+.graph {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3.5rem;
+  padding-left: 1.75rem;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0.5rem auto 0 0;
+    width: 4px;
+    border-radius: 2px;
+    background-color: var(--foreground);
+    transform-origin: top;
+  }
+}
+
+.graph-lane {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  height: 2.75rem;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: calc(50% - 2px) 0 auto;
+    height: 0;
+    border-top-width: 4px;
+    border-color: inherit;
+    border-radius: 2px;
+    transform-origin: left;
+  }
+}
+
+.graph-commit {
+  position: relative;
+  display: grid;
+  place-items: center;
+  /* Nine commits in a row have to fit a phone. */
+  flex: 0 1 2.75rem;
+  min-width: 0;
+  height: 2.75rem;
+  border-radius: 50%;
+  outline: none;
+}
+
+.graph-dot {
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  .graph-commit:hover &,
+  .graph-commit:focus-visible & {
+    transform: scale(1.8);
+  }
+}
+
+/* See `Reveal`: the script marks what is still off screen, then lets it in. */
+.reveal[data-reveal="waiting"] > * {
+  opacity: 0;
+  transform: translateY(28px);
+}
+
+.reveal[data-reveal="waiting"] .graph::before {
+  transform: scaleY(0);
+}
+
+.reveal[data-reveal="waiting"] .graph-lane::before {
+  transform: scaleX(0);
+}
+
+.reveal[data-reveal="waiting"] .graph-dot {
+  transform: scale(0);
+}
+
+.reveal[data-reveal="shown"] {
+  & > * {
+    transition:
+      opacity 700ms ease,
+      transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  & > :nth-child(2) {
+    transition-delay: 80ms;
+  }
+  & > :nth-child(3) {
+    transition-delay: 160ms;
+  }
+  & > :nth-child(4) {
+    transition-delay: 240ms;
+  }
+  & > :nth-child(5) {
+    transition-delay: 320ms;
+  }
+  & > :nth-child(n + 6) {
+    transition-delay: 400ms;
+  }
+
+  & .graph::before {
+    transition: transform 1.6s cubic-bezier(0.65, 0, 0.35, 1);
+  }
+
+  & .graph-lane::before {
+    transition: transform 1.2s 300ms cubic-bezier(0.65, 0, 0.35, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .hero-swap {
+    animation: none;
+  }
+
+  .shot-layer,
+  .cell-shot img,
+  .graph-dot {
+    transition: none;
+  }
+}
+
+.changelog-notes {
+  overflow-wrap: anywhere;
+
+  & h2 {
+    font-weight: 600;
+  }
+
+  & ul {
+    margin-block: 0.5rem;
+    padding-left: 1.25rem;
+    list-style: disc;
+  }
+
+  & a {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}

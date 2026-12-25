@@ -15,10 +15,13 @@
 Your Git client shouldn't idle at a gigabyte of RAM just to show you a diff. GitBud gives you the workflow you already know (sidebar, changes, history, PRs, stage-and-commit, one-click sync) without the bundled Chromium tax. It's built on Tauri, not Electron, so it opens instantly and gets out of your way.
 
 <div align="center">
-<img src="resources/screenshots.png" alt="GitBud screenshots" width="900">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="apps/landing/public/shots/changes-dark.webp">
+  <img src="apps/landing/public/shots/changes-light.webp" alt="GitBud with a changed file open, ready to commit" width="900">
+</picture>
 </div>
 
-> **Status: early and moving fast.** GitBud is pre-1.0 and under active development. The core workflow (stage, commit, branch, sync, review PRs) is solid daily-driver territory, but expect rough edges elsewhere. This is a good time to open issues, suggest features, or send a PR that shapes where it goes next.
+> **Status: 1.0.** The whole daily workflow is in: stage, commit, branch, sync, resolve conflicts, review pull requests and read CI logs. macOS gets the most use, so reports from Windows and Linux help the most. Open an issue, suggest a feature, or send a PR that shapes where it goes next.
 
 ## Contents
 

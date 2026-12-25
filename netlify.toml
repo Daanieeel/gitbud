@@ -11,3 +11,19 @@ for = "/*"
 X-Frame-Options = "DENY"
 X-Content-Type-Options = "nosniff"
 Referrer-Policy = "strict-origin-when-cross-origin"
+
+# Pages that became sections of the home page.
+[[redirects]]
+from = "/features/*"
+to = "/#features"
+status = 301
+
+[[redirects]]
+from = "/faq/*"
+to = "/#questions"
+status = 301
+
+[[redirects]]
+from = "/docs/*"
+to = "https://github.com/Daanieeel/gitbud#getting-started"
+status = 302
