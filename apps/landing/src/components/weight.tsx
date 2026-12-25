@@ -15,22 +15,22 @@ export function Weight({ assets }: { assets: ReleaseAssets }) {
   ];
 
   return (
-    <section className="bg-foreground text-background">
-      <Reveal className="frame grid gap-12 py-20 sm:py-28 lg:grid-cols-12 lg:gap-8 lg:py-36">
+    <section className="border-y border-[var(--edge)]">
+      <Reveal className="frame grid gap-12 py-20 lg:grid-cols-12 lg:gap-8 lg:py-28">
         <div className="lg:col-span-5">
           <h2 className="section-title">{weight.title}</h2>
-          <p className="mt-6 max-w-[40ch] text-lg text-pretty">{weight.text}</p>
+          <p className="lead mt-5 max-w-[40ch]">{weight.text}</p>
         </div>
-        <dl className="flex flex-col gap-6 lg:col-span-7 lg:gap-4">
+        <dl className="flex flex-col divide-y divide-[var(--edge)] lg:col-span-6 lg:col-start-7">
           {figures.map(({ value, caption }) => (
             <div
               key={caption}
-              className="grid grid-cols-[2.1em_1fr] items-baseline gap-x-4 sm:gap-x-8 text-[clamp(2.6rem,7.1vw,7.25rem)] leading-none font-semibold tracking-tighter tabular-nums"
+              className="grid grid-cols-[6.5rem_1fr] items-baseline gap-x-4 py-5 first:pt-0 last:pb-0 sm:grid-cols-[9rem_1fr]"
             >
-              <dd>{value}</dd>
-              <dt className="max-w-[26ch] text-base leading-snug font-normal tracking-normal sm:text-lg">
-                {caption}
-              </dt>
+              <dd className="text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">
+                {value}
+              </dd>
+              <dt className="lead max-w-[34ch]">{caption}</dt>
             </div>
           ))}
         </dl>

@@ -44,22 +44,20 @@ export default async function ChangelogPage() {
   return (
     <main className="frame pt-32 pb-24 sm:pt-40">
       <h1 className="section-title">{changelog.title}</h1>
-      <p className="mt-5 text-lg">{releases.length > 0 ? changelog.text : changelog.empty}</p>
+      <p className="lead mt-4">{releases.length > 0 ? changelog.text : changelog.empty}</p>
       {releases.length === 0 && (
         <Link href={RELEASES_URL} className="text-link mt-4 inline-block">
           {changelog.link}
         </Link>
       )}
-      <ol className="mt-14 flex flex-col gap-2">
+      <ol className="mt-12 divide-y divide-[var(--edge)] border-t border-[var(--edge)]">
         {releases.map((release) => (
           <li
             key={release.tag}
-            className="tone grid gap-x-8 gap-y-3 rounded-xl p-6 lg:grid-cols-12 lg:p-8"
+            className="grid gap-x-8 gap-y-3 py-8 text-[0.9375rem] lg:grid-cols-12"
           >
             <div className="lg:col-span-3">
-              <h2 className="text-2xl font-semibold tracking-tight tabular-nums">
-                {release.tag.replace(/^v/, "")}
-              </h2>
+              <h2 className="item-title tabular-nums">{release.tag.replace(/^v/, "")}</h2>
               {release.date && (
                 <time dateTime={release.date} className="text-muted-foreground mt-1 block">
                   {new Date(release.date).toLocaleDateString("en-GB", {

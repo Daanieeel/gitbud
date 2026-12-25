@@ -34,7 +34,7 @@ export function NavShell({
   stars: number | null;
 }) {
   return (
-    <header className="bg-background fixed inset-x-0 top-0 z-50">
+    <header className="bg-background/70 fixed inset-x-0 top-0 z-50 border-b border-[var(--edge)] backdrop-blur-xl">
       <nav className="frame flex h-16 items-center justify-between gap-4">
         <Link href="/" className="flex shrink-0 items-center gap-2">
           <Image
@@ -50,10 +50,7 @@ export function NavShell({
         <ul className="hidden items-center gap-6 lg:flex">
           {links.map((link) => (
             <li key={link.href}>
-              <Link
-                href={link.href}
-                className="hover:text-primary text-base font-medium transition-colors"
-              >
+              <Link href={link.href} className="text-link text-sm font-medium">
                 {link.label}
               </Link>
             </li>

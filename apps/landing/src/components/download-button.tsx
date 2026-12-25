@@ -5,10 +5,16 @@ import { ChevronDown, CircleAlert, Download } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@gitbud/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@gitbud/ui/popover";
+import { cn } from "@gitbud/ui/utils";
 import { AppleMark, LinuxMark, WindowsMark } from "@gitbud/ui/brand-logo";
 import type { ReleaseAssets, ReleaseFile } from "@/lib/releases";
 import { RELEASES_URL } from "@/lib/site";
 import { MacSigningFixDialog } from "@/components/mac-signing-fix-dialog";
+
+/** The page's main action is ink on paper, or the other way round: the colour belongs to the
+ * artwork. */
+const SOLID =
+  "bg-foreground text-background hover:bg-foreground/85 h-11 bg-none text-[0.9375rem] shadow-control";
 
 interface DownloadLabels {
   fallback: string;
@@ -33,11 +39,9 @@ interface DownloadOption {
 export function DownloadButton({
   assets,
   labels,
-  variant = "default",
 }: {
   assets: ReleaseAssets;
   labels: DownloadLabels;
-  variant?: "default" | "secondary";
 }) {
   const [os, setOs] = useState<DetectedOs>("unknown");
   const [mounted, setMounted] = useState(false);
@@ -68,8 +72,12 @@ export function DownloadButton({
           : { label: labels.fallback, href: RELEASES_URL };
 
   return (
-    <div className="text-foreground inline-flex">
-      <Button size="lg" variant={variant} className="h-12 rounded-r-none px-6 text-base" asChild>
+    <div className="text-foreground flex w-full sm:w-auto">
+      <Button
+        size="lg"
+        className={cn(SOLID, "flex-1 rounded-l-lg rounded-r-none px-5 sm:flex-none")}
+        asChild
+      >
         <Link
           href={primary.href}
           onClick={() => {
@@ -83,8 +91,7 @@ export function DownloadButton({
         <PopoverTrigger asChild>
           <Button
             size="lg"
-            variant={variant}
-            className="border-primary-foreground/20 h-12 rounded-l-none border-l px-3"
+            className={cn(SOLID, "border-background/20 rounded-l-none rounded-r-lg border-l px-3")}
             aria-label={labels.moreOptions}
           >
             <ChevronDown className="size-4" />

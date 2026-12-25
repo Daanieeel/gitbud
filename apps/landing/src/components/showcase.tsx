@@ -13,11 +13,15 @@ export function Showcase() {
     <div>
       <div className="grid gap-x-8 gap-y-6 lg:grid-cols-12 lg:items-end">
         <h2 className="section-title lg:col-span-7">{showcase.title}</h2>
-        <p className="min-h-[3lh] text-lg text-pretty lg:col-span-5" aria-live="polite">
+        <p className="lead min-h-[3lh] lg:min-h-[2lh] lg:col-span-5" aria-live="polite">
           {showcase.tabs[active].text}
         </p>
       </div>
-      <div className="mt-8 flex flex-wrap gap-1.5" role="group" aria-label={showcase.title}>
+      <div
+        className="mt-8 -mx-1 flex max-w-full gap-1 overflow-x-auto p-1"
+        role="group"
+        aria-label={showcase.title}
+      >
         {showcase.tabs.map((tab, i) => (
           <button
             key={tab.shot}
@@ -25,15 +29,17 @@ export function Showcase() {
             aria-pressed={i === active}
             onClick={() => setActive(i)}
             className={cn(
-              "focus-ring cursor-pointer rounded-md px-4 py-2.5 text-base font-medium transition-colors",
-              i === active ? "bg-foreground text-background" : "tone hover:bg-foreground/12",
+              "focus-ring shrink-0 cursor-pointer rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors",
+              i === active
+                ? "bg-foreground/10 border-foreground/15"
+                : "text-muted-foreground hover:text-foreground border-transparent",
             )}
           >
             {tab.label}
           </button>
         ))}
       </div>
-      <div className="tone mt-4 rounded-xl p-2 sm:p-4 lg:p-6">
+      <div className="window mt-4">
         {/* Every view stays in the same cell, so switching never moves the page. */}
         <div className="grid" data-ui>
           {showcase.tabs.map((tab, i) => (
@@ -45,7 +51,7 @@ export function Showcase() {
               <ProductShot
                 name={tab.shot}
                 alt={`GitBud, ${tab.label}: ${tab.text}`}
-                className="w-full rounded-lg"
+                className="w-full rounded-[10px]"
               />
             </div>
           ))}

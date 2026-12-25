@@ -10,10 +10,10 @@ export function NetlifyBadge() {
       href="https://www.netlify.com"
       target="_blank"
       rel="noopener noreferrer"
-      className="text-link inline-flex items-center gap-1.5 no-underline"
+      className="text-link inline-flex items-center gap-1.5"
     >
       {netlifyBadge.label}
-      <NetlifyMark className="size-5" />
+      <NetlifyMark className="size-4" />
       Netlify
     </Link>
   );

@@ -25,7 +25,7 @@ export default async function HomePage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <Hero assets={assets} />
-      <div className="mt-24 flex flex-col gap-28 sm:gap-36 lg:mt-36 lg:gap-48">
+      <div className="mt-24 flex flex-col gap-24 lg:mt-36 lg:gap-40">
         <section id="features" className="frame scroll-mt-24">
           <Reveal>
             <Showcase />
@@ -34,8 +34,8 @@ export default async function HomePage() {
         <Weight assets={assets} />
         <PrStory />
         <FeatureCells />
-        <section id="new" className="tone scroll-mt-16">
-          <Reveal className="frame py-20 sm:py-28 lg:py-36">
+        <section id="new" className="scroll-mt-16 border-y border-[var(--edge)]">
+          <Reveal className="frame py-20 lg:py-28">
             <ReleaseGraph />
           </Reveal>
         </section>

@@ -46,104 +46,103 @@ export function HeadlineConflict({ mine, theirs, invite, saved, children }: Head
         </span>
       </h1>
       {children}
-      <div className="stage mt-10 px-4 pt-6 sm:mt-14 sm:px-8 sm:pt-8 lg:px-12">
-        <p className="max-w-[46ch] text-lg font-medium text-pretty" role="status">
+      <div className="mt-14 sm:mt-20">
+        <p className="text-sm font-medium text-pretty" role="status">
           {done ? saved : invite}
         </p>
-        <div
-          data-ui
-          className="bg-popover text-popover-foreground shadow-dialog mt-6 overflow-hidden rounded-t-xl text-ui sm:mt-8"
-        >
-          <div className="border-border flex flex-wrap items-center gap-2 border-b px-3 py-2.5 sm:px-4">
-            <span className="mr-2 hidden font-medium sm:inline">Merge headline.html</span>
-            <span
-              className={cn(
-                "flex items-center gap-1.5 text-xs font-medium",
-                result === null ? "text-destructive" : "text-positive",
-              )}
-            >
-              {result === null ? (
-                <TriangleAlertIcon className="size-3.5" />
-              ) : (
-                <CheckIcon className="size-3.5" />
-              )}
-              {result === null ? "1 unresolved" : "0 unresolved"}
-            </span>
-            {SIDES.map(({ side, label }) => (
-              <Button
-                key={side}
-                size="sm"
-                variant={picked === side ? "default" : "secondary"}
-                aria-pressed={picked === side}
-                onClick={() => choose(texts[side])}
+        <div data-ui className="window mt-4 backdrop-blur-xl">
+          <div className="bg-popover text-popover-foreground overflow-hidden rounded-[10px] text-ui">
+            <div className="border-border flex flex-wrap items-center gap-2 border-b px-3 py-2.5 sm:px-4">
+              <span className="mr-2 hidden font-medium sm:inline">Merge headline.html</span>
+              <span
+                className={cn(
+                  "flex items-center gap-1.5 text-xs font-medium",
+                  result === null ? "text-destructive" : "text-positive",
+                )}
               >
-                {label}
-              </Button>
-            ))}
-            <div className="ml-auto flex gap-2">
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label="Start over"
-                disabled={result === null}
-                onClick={() => {
-                  setResult(null);
-                  setDone(false);
-                }}
-              >
-                <RotateCcwIcon />
-              </Button>
-              <Button size="sm" disabled={result === null || done} onClick={() => setDone(true)}>
-                <CheckIcon />
-                {done ? "Resolved" : "Save and resolve"}
-              </Button>
-            </div>
-          </div>
-          <div className="grid sm:grid-cols-2">
-            {SIDES.map(({ side, label }) => (
-              <button
-                key={side}
-                type="button"
-                onClick={() => choose(texts[side])}
-                className="border-border hover:bg-foreground/4 focus-ring cursor-pointer border-b text-left transition-colors sm:odd:border-r"
-              >
-                <span className="text-muted-foreground block px-3 py-2 text-xs font-medium sm:px-4">
-                  {label}
-                </span>
-                <code className="block rounded-none bg-transparent px-0 pt-0 pb-3 text-xs leading-6 sm:text-ui">
-                  <CodeLine n={1}>{"<h1>"}</CodeLine>
-                  <CodeLine
-                    n={2}
-                    conflict={result === null}
-                    dim={result !== null && picked !== side}
-                  >
-                    {`  ${texts[side]}`}
-                  </CodeLine>
-                  <CodeLine n={3}>{"</h1>"}</CodeLine>
-                </code>
-              </button>
-            ))}
-          </div>
-          <label className="block pb-5">
-            <span className="text-muted-foreground block px-3 py-2 text-xs font-medium sm:px-4">
-              Result
-            </span>
-            <code className="block rounded-none bg-transparent p-0 text-xs leading-6 sm:text-ui">
-              <CodeLine n={1}>{"<h1>"}</CodeLine>
-              <span className="flex">
-                <LineNumber n={2} />
-                <input
-                  value={result ?? ""}
-                  maxLength={MAX_LENGTH}
-                  placeholder="Pick a side, or type your own"
-                  autoComplete="off"
-                  onChange={(e) => choose(e.target.value)}
-                  className="placeholder:text-muted-foreground bg-primary/8 focus:bg-primary/14 mr-3 min-w-0 flex-1 rounded-sm px-3 text-base outline-none sm:mr-4 sm:text-ui"
-                />
+                {result === null ? (
+                  <TriangleAlertIcon className="size-3.5" />
+                ) : (
+                  <CheckIcon className="size-3.5" />
+                )}
+                {result === null ? "1 unresolved" : "0 unresolved"}
               </span>
-              <CodeLine n={3}>{"</h1>"}</CodeLine>
-            </code>
-          </label>
+              {SIDES.map(({ side, label }) => (
+                <Button
+                  key={side}
+                  size="sm"
+                  variant={picked === side ? "default" : "secondary"}
+                  aria-pressed={picked === side}
+                  onClick={() => choose(texts[side])}
+                >
+                  {label}
+                </Button>
+              ))}
+              <div className="ml-auto flex gap-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label="Start over"
+                  disabled={result === null}
+                  onClick={() => {
+                    setResult(null);
+                    setDone(false);
+                  }}
+                >
+                  <RotateCcwIcon />
+                </Button>
+                <Button size="sm" disabled={result === null || done} onClick={() => setDone(true)}>
+                  <CheckIcon />
+                  {done ? "Resolved" : "Save and resolve"}
+                </Button>
+              </div>
+            </div>
+            <div className="grid sm:grid-cols-2">
+              {SIDES.map(({ side, label }) => (
+                <button
+                  key={side}
+                  type="button"
+                  onClick={() => choose(texts[side])}
+                  className="border-border hover:bg-foreground/4 focus-ring cursor-pointer border-b text-left transition-colors sm:odd:border-r"
+                >
+                  <span className="text-muted-foreground block px-3 py-2 text-xs font-medium sm:px-4">
+                    {label}
+                  </span>
+                  <code className="block rounded-none bg-transparent px-0 pt-0 pb-3 text-xs leading-6 sm:text-ui">
+                    <CodeLine n={1}>{"<h1>"}</CodeLine>
+                    <CodeLine
+                      n={2}
+                      conflict={result === null}
+                      dim={result !== null && picked !== side}
+                    >
+                      {`  ${texts[side]}`}
+                    </CodeLine>
+                    <CodeLine n={3}>{"</h1>"}</CodeLine>
+                  </code>
+                </button>
+              ))}
+            </div>
+            <label className="block pb-5">
+              <span className="text-muted-foreground block px-3 py-2 text-xs font-medium sm:px-4">
+                Result
+              </span>
+              <code className="block rounded-none bg-transparent p-0 text-xs leading-6 sm:text-ui">
+                <CodeLine n={1}>{"<h1>"}</CodeLine>
+                <span className="flex">
+                  <LineNumber n={2} />
+                  <input
+                    value={result ?? ""}
+                    maxLength={MAX_LENGTH}
+                    placeholder="Pick a side, or type your own"
+                    autoComplete="off"
+                    onChange={(e) => choose(e.target.value)}
+                    className="placeholder:text-muted-foreground bg-primary/8 focus:bg-primary/14 mr-3 min-w-0 flex-1 rounded-sm px-3 text-base outline-none sm:mr-4 sm:text-ui"
+                  />
+                </span>
+                <CodeLine n={3}>{"</h1>"}</CodeLine>
+              </code>
+            </label>
+          </div>
         </div>
       </div>
     </>

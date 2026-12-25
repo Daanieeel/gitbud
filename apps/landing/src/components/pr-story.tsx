@@ -41,8 +41,8 @@ export function PrStory() {
                 i !== active && "lg:opacity-55",
               )}
             >
-              <h3 className="text-2xl font-semibold tracking-tight">{step.title}</h3>
-              <p className="mt-3 max-w-[44ch] text-lg text-pretty">{step.text}</p>
+              <h3 className="item-title lg:text-xl">{step.title}</h3>
+              <p className="lead mt-2 max-w-[42ch]">{step.text}</p>
               <div className="story-crop mt-6 lg:hidden" data-ui>
                 <ProductShot name={step.shot} alt={step.title} className="max-w-none" />
               </div>
@@ -50,7 +50,7 @@ export function PrStory() {
           ))}
         </ol>
         <div className="hidden lg:col-span-8 lg:block">
-          <div className="sticky top-[14svh] grid h-[72svh]">
+          <div className="sticky top-[max(5.5rem,calc(50svh-19rem))] grid">
             {story.steps.map((step, i) => (
               <div
                 key={step.shot}

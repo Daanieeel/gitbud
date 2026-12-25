@@ -6,15 +6,15 @@ import { getMessages } from "@/i18n/get-messages";
 import { RELEASE_BRANCHES, RELEASE_PR_URL } from "@/lib/release-history";
 
 const LANES = [
-  { line: "bg-accent-blue", edge: "border-accent-blue" },
-  { line: "bg-accent-green", edge: "border-accent-green" },
-  { line: "bg-accent-yellow", edge: "border-accent-yellow" },
-  { line: "bg-accent-pink", edge: "border-accent-pink" },
-  { line: "bg-accent-purple", edge: "border-accent-purple" },
+  "text-accent-blue",
+  "text-accent-green",
+  "text-accent-yellow",
+  "text-accent-pink",
+  "text-accent-purple",
 ];
 
-/** The release drawn as its own history: main runs down the left, each branch leaves it, collects
- * its commits and comes back. */
+/** The release drawn as its own history: main runs down the left, and each branch leaves it to
+ * collect its commits. */
 export function ReleaseGraph() {
   const { release } = getMessages();
   const [current, setCurrent] = useState<string | null>(null);
@@ -23,7 +23,7 @@ export function ReleaseGraph() {
     <div>
       <div className="grid gap-x-8 gap-y-5 lg:grid-cols-12 lg:items-end">
         <h2 className="section-title lg:col-span-7">{release.title}</h2>
-        <p className="text-lg text-pretty lg:col-span-5">{release.text}</p>
+        <p className="lead lg:col-span-5">{release.text}</p>
       </div>
       <ol className="graph mt-12 lg:mt-16">
         {RELEASE_BRANCHES.map((branch, lane) => {
@@ -32,14 +32,17 @@ export function ReleaseGraph() {
           return (
             <li
               key={branch.title}
-              className="graph-branch grid grid-cols-1 gap-x-8 gap-y-4 lg:grid-cols-12"
+              className={cn(
+                "graph-branch grid grid-cols-1 gap-x-8 gap-y-4 lg:grid-cols-12",
+                LANES[lane],
+              )}
             >
-              <div className="lg:col-span-4">
-                <h3 className="text-2xl font-semibold tracking-tight">{branch.title}</h3>
-                <p className="mt-2 max-w-[40ch] text-pretty">{branch.text}</p>
+              <div className="text-foreground lg:col-span-4">
+                <h3 className="item-title">{branch.title}</h3>
+                <p className="lead mt-1 max-w-[40ch] text-[0.9375rem]">{branch.text}</p>
               </div>
               <div className="lg:col-span-8">
-                <div className={cn("graph-lane", LANES[lane].edge)}>
+                <div className="graph-lane">
                   {branch.commits.map((commit) => (
                     <a
                       key={commit.sha}
@@ -51,14 +54,14 @@ export function ReleaseGraph() {
                       onFocus={() => setCurrent(commit.sha)}
                       className="graph-commit"
                     >
-                      <span className={cn("graph-dot", LANES[lane].line)} />
+                      <span className="graph-dot" />
                     </a>
                   ))}
                 </div>
                 <p
                   className={cn(
-                    "mt-3 min-h-[1lh] transition-opacity sm:pl-10",
-                    !active && "opacity-70",
+                    "mt-2 min-h-[1lh] pl-3.5 text-sm transition-colors",
+                    active ? "text-foreground" : "text-muted-foreground",
                   )}
                 >
                   {shown.message}

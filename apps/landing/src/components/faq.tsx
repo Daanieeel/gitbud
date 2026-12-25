@@ -10,19 +10,14 @@ export function Faq() {
         <div className="lg:col-span-4">
           <h2 className="section-title lg:sticky lg:top-28">{faq.title}</h2>
         </div>
-        <div className="flex flex-col gap-2 lg:col-span-8">
+        <div className="divide-y divide-[var(--edge)] lg:col-span-7 lg:col-start-6">
           {faq.items.map((item, i) => (
-            <details
-              key={item.q}
-              name="faq"
-              open={i === 0}
-              className="tone open:bg-primary open:text-primary-foreground group rounded-xl transition-colors"
-            >
-              <summary className="focus-ring flex cursor-pointer list-none items-center justify-between gap-6 rounded-xl px-6 py-5 text-lg font-semibold tracking-tight [&::-webkit-details-marker]:hidden">
+            <details key={item.q} name="faq" open={i === 0} className="group">
+              <summary className="focus-ring flex cursor-pointer list-none items-center justify-between gap-6 item-title rounded-md py-5 [&::-webkit-details-marker]:hidden">
                 {item.q}
-                <PlusIcon className="size-5 shrink-0 transition-transform duration-300 group-open:rotate-45" />
+                <PlusIcon className="text-muted-foreground size-4 shrink-0 transition-transform duration-300 group-open:rotate-45" />
               </summary>
-              <p className="max-w-[60ch] px-6 pb-6 text-lg text-pretty">{item.a}</p>
+              <p className="lead max-w-[62ch] pb-6">{item.a}</p>
             </details>
           ))}
         </div>

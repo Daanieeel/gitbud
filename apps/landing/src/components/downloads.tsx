@@ -65,27 +65,33 @@ export function Downloads({ assets, version }: { assets: ReleaseAssets; version:
     <section id="download" className="frame scroll-mt-24">
       <div className="grid gap-x-8 gap-y-5 lg:grid-cols-12 lg:items-end">
         <h2 className="section-title lg:col-span-7">{download.title}</h2>
-        <p className="text-lg text-pretty lg:col-span-5">
+        <p className="lead lg:col-span-5">
           {version && `The current version is ${version.replace(/^v/, "")}. `}
           {download.text}
         </p>
       </div>
-      <Reveal className="mt-10 flex flex-col gap-2 lg:mt-14">
+      <Reveal className="panel mt-10 divide-y divide-[var(--edge)] lg:mt-14">
         {platforms.map(({ name, icon: Icon, note, files }) => {
           const available = files.filter((f) => f.file !== null);
           return (
             <div
               key={name}
-              className="tone grid gap-x-8 gap-y-5 rounded-xl p-6 lg:grid-cols-12 lg:items-center lg:p-8"
+              className="grid gap-x-8 gap-y-5 p-6 lg:grid-cols-12 lg:items-center lg:p-8"
             >
-              <h3 className="flex items-center gap-3 text-2xl font-semibold tracking-tight lg:col-span-3">
-                <Icon className="size-7" />
+              <h3 className="flex items-center gap-3 item-title lg:col-span-3">
+                <Icon className="size-5" />
                 {name}
               </h3>
-              <div className="max-w-[52ch] text-pretty lg:col-span-5">{note}</div>
+              <div className="lead max-w-[56ch] text-[0.9375rem] lg:col-span-5">{note}</div>
               <div className="flex flex-wrap gap-2 lg:col-span-4 lg:justify-end">
                 {available.map(({ label, file }) => (
-                  <Button key={label} size="lg" variant="secondary" className="px-4" asChild>
+                  <Button
+                    key={label}
+                    size="lg"
+                    variant="secondary"
+                    className="w-full px-4 sm:w-auto"
+                    asChild
+                  >
                     <Link href={file?.href ?? RELEASES_URL}>
                       {label}
                       <span className="text-muted-foreground tabular-nums">
@@ -95,7 +101,7 @@ export function Downloads({ assets, version }: { assets: ReleaseAssets; version:
                   </Button>
                 ))}
                 {available.length === 0 && (
-                  <Button size="lg" variant="secondary" className="px-4" asChild>
+                  <Button size="lg" variant="secondary" className="w-full px-4 sm:w-auto" asChild>
                     <Link href={RELEASES_URL}>{download.missing}</Link>
                   </Button>
                 )}

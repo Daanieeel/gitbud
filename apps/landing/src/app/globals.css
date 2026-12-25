@@ -14,53 +14,103 @@ html {
   scroll-behavior: smooth;
 }
 
+/* A little deeper than the app's own ground, so its windows stand out from the page. */
+:root {
+  --edge: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --panel: #fff;
+  --panel-shadow: 0 1px 2px rgb(10 20 40 / 0.05), 0 12px 32px -16px rgb(10 20 40 / 0.12);
+  --window-shadow: 0 2px 6px rgb(10 20 40 / 0.06), 0 32px 72px -24px rgb(10 30 80 / 0.28);
+  --art-branches: url("/art/branches-light.webp");
+  --art-merge: url("/art/merge-light.webp");
+
+  @variant dark {
+    --background: #07080a;
+    --panel: linear-gradient(180deg, rgb(255 255 255 / 0.055), rgb(255 255 255 / 0.02));
+    --panel-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+    --window-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 32px 80px -16px rgb(0 0 0 / 0.8);
+    --art-branches: url("/art/branches-dark.webp");
+    --art-merge: url("/art/merge-dark.webp");
+  }
+}
+
 /* One pair of outer margins for every section. */
 @utility frame {
   width: 100%;
-  max-width: 92rem;
+  max-width: 78rem;
   margin-inline: auto;
-  padding-inline: clamp(1.25rem, 3vw, 2.5rem);
+  padding-inline: clamp(1.25rem, 3vw, 2rem);
 }
 
-/* The one step off the page ground that sets surfaces apart. */
-@utility tone {
-  background-color: color-mix(in oklab, var(--foreground) 6%, transparent);
+/* A surface with a hairline edge and, in the dark, a lit top. */
+@utility panel {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  box-shadow: var(--panel-shadow);
 }
 
-/* The brand's blue as a flat field, for the editor in the first screen. */
-@utility stage {
-  background-color: var(--primary);
-  color: var(--primary-foreground);
-  border-radius: var(--radius-xl);
-  overflow: hidden;
+/* The rim around a window of the app. */
+@utility window {
+  padding: 6px;
+  background-color: color-mix(in oklab, var(--foreground) 5%, transparent);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  box-shadow: var(--window-shadow);
+}
+
+/* The branches artwork behind the first screen, and the same branches merging at the end. */
+@utility art-branches {
+  background: var(--art-branches) center / cover no-repeat;
+  mask-image: linear-gradient(to bottom, black 55%, transparent);
+  animation: art-in 1.4s ease-out both;
+}
+
+@utility art-merge {
+  background: var(--art-merge) center / cover no-repeat;
+  mask-image: linear-gradient(to bottom, transparent, black 30%, black 80%, transparent);
 }
 
 @utility hero-title {
-  font-size: clamp(2.6rem, 7.1vw, 7.25rem);
-  line-height: 0.98;
-  font-weight: 650;
-  letter-spacing: -0.045em;
+  font-family: var(--font-sans);
+  font-size: clamp(2.5rem, 5.2vw, 4.25rem);
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.032em;
   text-wrap: balance;
 }
 
 @utility section-title {
-  font-size: clamp(2.1rem, 4.6vw, 4.5rem);
-  line-height: 1.02;
-  font-weight: 640;
-  letter-spacing: -0.038em;
+  font-family: var(--font-sans);
+  font-size: clamp(1.875rem, 3.3vw, 2.75rem);
+  line-height: 1.12;
+  font-weight: 600;
+  letter-spacing: -0.026em;
   text-wrap: balance;
 }
 
+@utility item-title {
+  font-family: var(--font-sans);
+  font-size: 1.0625rem;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+
+/* Supporting text steps back, so the headline leads. */
+@utility lead {
+  color: var(--muted-foreground);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
 @utility text-link {
-  font-weight: 500;
-  text-decoration-line: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
-  transition: opacity 150ms;
+  color: var(--muted-foreground);
+  transition: color 150ms;
   border-radius: var(--radius-xs);
 
   &:hover {
-    opacity: 0.65;
+    color: var(--foreground);
   }
 }
 
@@ -82,8 +132,11 @@ html {
 @utility story-crop {
   position: relative;
   overflow: hidden;
-  border-radius: var(--radius-xl);
-  aspect-ratio: 4 / 3;
+  border-radius: 14px;
+  border: 1px solid var(--edge);
+  box-shadow: var(--window-shadow);
+  /* What is left of a 16:10 window without that fifth. */
+  aspect-ratio: 1.272;
   background-color: var(--background);
 
   & img {
@@ -95,25 +148,32 @@ html {
     object-fit: cover;
     object-position: right top;
   }
-
-  @media (min-width: 64rem) {
-    aspect-ratio: auto;
-  }
 }
 
+/* A piece of the app that runs out of its panel into nothing. */
 @utility cell-shot {
+  mask-image: linear-gradient(to bottom, black 60%, transparent);
+
   & img {
-    transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .group:hover & img {
-    transform: translate3d(-1rem, 0, 0);
+    transform: translate3d(0, -0.5rem, 0);
   }
 }
 
 .hero-swap {
   display: inline-block;
   animation: hero-swap 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes art-in {
+  from {
+    opacity: 0;
+  }
 }
 
 @keyframes hero-swap {
@@ -123,22 +183,37 @@ html {
   }
 }
 
-/* The release graph: main is the bar on the left, a branch curves out of it and back into it. */
+/* The release graph: main is the line on the left, and each branch curves out of it. */
 .graph {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 3.5rem;
-  padding-left: 1.75rem;
+  gap: 2.75rem;
+  padding-left: 2.5rem;
 
   &::before {
     content: "";
     position: absolute;
-    inset: 0.5rem auto 0 0;
-    width: 4px;
-    border-radius: 2px;
-    background-color: var(--foreground);
+    inset: -0.75rem auto 0 0;
+    width: 2px;
+    background: linear-gradient(var(--foreground), var(--foreground) 85%, transparent);
     transform-origin: top;
+  }
+}
+
+.graph-branch {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: -0.75rem;
+    left: -2.5rem;
+    width: 1.75rem;
+    height: 1.5rem;
+    border: solid currentColor;
+    border-width: 0 0 2px 2px;
+    border-bottom-left-radius: 1.25rem;
   }
 }
 
@@ -147,16 +222,14 @@ html {
   align-items: center;
   justify-content: space-between;
   position: relative;
-  height: 2.75rem;
+  height: 1.5rem;
 
   &::before {
     content: "";
     position: absolute;
-    inset: calc(50% - 2px) 0 auto;
-    height: 0;
-    border-top-width: 4px;
-    border-color: inherit;
-    border-radius: 2px;
+    inset: calc(50% - 1px) 0 auto;
+    height: 2px;
+    background: linear-gradient(to right, transparent, currentColor 12%, currentColor);
     transform-origin: left;
   }
 }
@@ -169,19 +242,24 @@ html {
   flex: 0 1 2.75rem;
   min-width: 0;
   height: 2.75rem;
-  border-radius: 50%;
   outline: none;
 }
 
 .graph-dot {
-  width: 1.125rem;
-  height: 1.125rem;
+  width: 0.875rem;
+  height: 0.875rem;
   border-radius: 50%;
-  transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1);
+  border: 2px solid currentColor;
+  background-color: var(--background);
+  box-shadow: 0 0 0 4px var(--background);
+  transition:
+    transform 250ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms;
 
   .graph-commit:hover &,
   .graph-commit:focus-visible & {
-    transform: scale(1.8);
+    background-color: currentColor;
+    transform: scale(1.35);
   }
 }
 
@@ -240,7 +318,8 @@ html {
     scroll-behavior: auto;
   }
 
-  .hero-swap {
+  .hero-swap,
+  .art-branches {
     animation: none;
   }
 
@@ -252,6 +331,7 @@ html {
 }
 
 .changelog-notes {
+  color: var(--muted-foreground);
   overflow-wrap: anywhere;
 
   & h2 {
