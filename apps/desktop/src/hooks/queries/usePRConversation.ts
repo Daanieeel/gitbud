@@ -12,6 +12,7 @@ import { useNetworkStore } from "@/store/useNetworkStore";
 import type { IssueComment, IssueTimelineEvent, Review } from "@/lib/types";
 import { useBackgroundPoll } from "@/hooks/useBackgroundPoll";
 import { isBackgroundFetch } from "@/lib/pollPriority";
+import { CONVERSATION_POLL_MS, TIMELINE_POLL_MS } from "@/lib/pollInterval";
 
 const CONVERSATION_PAGE_SIZE = 100;
 
@@ -36,7 +37,7 @@ export function useIssueComments(
 ) {
   const queryClient = useQueryClient();
   const queryKey = queryKeys.prIssueComments(repoPath ?? "", login ?? "", number ?? -1);
-  useBackgroundPoll(queryKey, pollIntervalMs);
+  useBackgroundPoll(queryKey, pollIntervalMs && Math.max(pollIntervalMs, CONVERSATION_POLL_MS));
   const query = useInfiniteQuery({
     queryKey,
     queryFn: async ({ pageParam }): Promise<IssueComment[]> => {
@@ -93,7 +94,7 @@ export function useReviews(
 ) {
   const queryClient = useQueryClient();
   const queryKey = queryKeys.prReviews(repoPath ?? "", login ?? "", number ?? -1);
-  useBackgroundPoll(queryKey, pollIntervalMs);
+  useBackgroundPoll(queryKey, pollIntervalMs && Math.max(pollIntervalMs, CONVERSATION_POLL_MS));
   const query = useInfiniteQuery({
     queryKey,
     queryFn: async ({ pageParam }): Promise<Review[]> => {
@@ -150,7 +151,7 @@ export function useTimelineEvents(
   pollIntervalMs: number | null,
 ) {
   const queryKey = queryKeys.prTimelineEvents(repoPath ?? "", login ?? "", number ?? -1);
-  useBackgroundPoll(queryKey, pollIntervalMs);
+  useBackgroundPoll(queryKey, pollIntervalMs && Math.max(pollIntervalMs, TIMELINE_POLL_MS));
   return useQuery({
     queryKey,
     queryFn: async (): Promise<IssueTimelineEvent[]> => {

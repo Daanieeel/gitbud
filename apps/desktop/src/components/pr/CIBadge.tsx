@@ -86,6 +86,7 @@ export function CIBadge({ repoPath, login, sha, pollIntervalMs = null }: CIBadge
     refetch,
     isFetching,
     dataUpdatedAt,
+    pollMs,
   } = useCheckRuns(repoPath, login, sha, pollIntervalMs);
   const [open, setOpen] = useState(false);
   const offline = useNetworkStore((s) => s.offline);
@@ -117,7 +118,7 @@ export function CIBadge({ repoPath, login, sha, pollIntervalMs = null }: CIBadge
               dataUpdatedAt={dataUpdatedAt}
               isFetching={isFetching}
               onRefresh={() => void refetch()}
-              pollIntervalMs={pollIntervalMs}
+              pollIntervalMs={pollMs}
             />
           </div>
           {runs.map((run) => (

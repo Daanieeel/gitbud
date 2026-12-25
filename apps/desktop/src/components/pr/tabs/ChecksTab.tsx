@@ -36,6 +36,7 @@ export function ChecksTab({ repoPath, login, pr }: ChecksTabProps) {
     refetch,
     isFetching,
     dataUpdatedAt,
+    pollMs,
   } = useCheckRuns(repoPath, login, pr.head_sha, prPollIntervalMs(pr, isPrTabActive, true));
   const { data: requirements } = useBranchProtectionRequirements(repoPath, login, pr.base_ref);
   const requiredContexts = requirements?.required_contexts ?? [];
@@ -68,7 +69,7 @@ export function ChecksTab({ repoPath, login, pr }: ChecksTabProps) {
           dataUpdatedAt={dataUpdatedAt}
           isFetching={isFetching}
           onRefresh={() => void refetch()}
-          pollIntervalMs={prPollIntervalMs(pr, isPrTabActive, true)}
+          pollIntervalMs={pollMs}
         />
       </div>
       {required.length > 0 && (

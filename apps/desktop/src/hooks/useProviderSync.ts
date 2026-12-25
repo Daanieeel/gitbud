@@ -5,6 +5,7 @@ import { queryKeys } from "@/lib/queryKeys";
 import { useNetworkStore } from "@/store/useNetworkStore";
 import { invalidateRepoAfterSync, useRepoSyncing } from "@/hooks/queries/useGitSync";
 import { pollDelay } from "@/lib/pollInterval";
+import { currentPollConditions } from "@/hooks/useBackgroundPoll";
 import { refetchInBackground } from "@/lib/pollPriority";
 import { useRateLimitStore } from "@/store/useRateLimitStore";
 
@@ -102,7 +103,7 @@ export function useProviderSync(repoPath: string | null, login: string | null) {
     const scheduleCheapCheck = () => {
       const elapsed = Date.now() - burstStartedAt;
       const base = POLL_TIERS.find((tier) => elapsed < tier.maxElapsedMs)!.intervalMs;
-      const delay = pollDelay(base, { ...useRateLimitStore.getState(), now: Date.now() });
+      const delay = pollDelay(base, currentPollConditions());
       cheapTimer = setTimeout(() => {
         void runCheapCheck().finally(() => {
           if (!cancelled) scheduleCheapCheck();

@@ -86,6 +86,7 @@ export function MergePRDialog({ open, onOpenChange, repoPath, login, pr }: Merge
     refetch: refetchRuns,
     isFetching: runsFetching,
     dataUpdatedAt: runsUpdatedAt,
+    pollMs,
   } = useCheckRuns(
     open ? repoPath : null,
     open ? login : null,
@@ -236,7 +237,7 @@ export function MergePRDialog({ open, onOpenChange, repoPath, login, pr }: Merge
                 dataUpdatedAt={runsUpdatedAt}
                 isFetching={runsFetching}
                 onRefresh={() => void refetchRuns()}
-                pollIntervalMs={open ? prPollIntervalMs(pr, isPrTabActive, true) : null}
+                pollIntervalMs={pollMs}
               />
             </div>
             <div className="flex flex-col gap-1 rounded-md border border-border p-1 text-xs">

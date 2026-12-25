@@ -6,6 +6,7 @@ import { useRepoStore } from "@/store/useRepoStore";
 import type { CheckRun, PullRequest } from "@/lib/types";
 import { useBackgroundPoll } from "@/hooks/useBackgroundPoll";
 import { isBackgroundFetch } from "@/lib/pollPriority";
+import { checkRunsPollMs } from "@/lib/pollInterval";
 
 // Check runs settle (queued -> in_progress -> completed) over minutes, so a short staleTime
 // is enough to dedupe the CI badge on a PR's list row and its merge dialog mounting/remounting
@@ -21,9 +22,9 @@ export function useIsPrTabActive(): boolean {
   return useRepoStore((s) => s.activeTab === "pulls");
 }
 
-/** Flat, two-rate polling — no staggered/decaying schedule: 10s for the PR currently open in
- * PRDetail or the merge dialog, 60s for every other open PR sitting in the background of the
- * list. `null` means don't poll at all — the PR tab isn't active, or the PR isn't open (a
+/** The caller's base interval: 10s for the PR currently open in PRDetail or the merge dialog,
+ * 60s for any other open PR. Each query hook slows down from there depending on its data (see
+ * `pollInterval.ts`). `null` means don't poll at all — the PR tab isn't active, or the PR isn't open (a
  * merged/closed PR's checks are done; nothing left to watch). */
 export function prPollIntervalMs(
   pr: Pick<PullRequest, "state" | "merged">,
@@ -42,8 +43,7 @@ export function useCheckRuns(
 ) {
   const queryClient = useQueryClient();
   const queryKey = queryKeys.checkRuns(repoPath ?? "", login ?? "", sha ?? "");
-  useBackgroundPoll(queryKey, pollIntervalMs);
-  return useQuery({
+  const query = useQuery({
     queryKey,
     queryFn: async () => {
       const background = isBackgroundFetch(queryKey);
@@ -79,4 +79,8 @@ export function useCheckRuns(
     enabled: !!repoPath && !!login && !!sha,
     staleTime: CHECK_RUNS_STALE_MS,
   });
+  const pollMs =
+    pollIntervalMs === null ? null : checkRunsPollMs(query.data ?? undefined, pollIntervalMs);
+  useBackgroundPoll(queryKey, pollMs);
+  return { ...query, pollMs };
 }
