@@ -287,7 +287,7 @@ export function ConflictEditor({ repoPath, path, onResolved }: ConflictEditorPro
             <DialogTitle>{unresolved ? "Conflicts are unresolved" : "Replace edits?"}</DialogTitle>
             <DialogDescription>
               {unresolved &&
-                `${left} conflicts are unresolved or conflict markers remain in the result. `}
+                `Unresolved conflicts: ${left}. The result may still contain conflict markers. `}
               {draft.overwritesEdits && "Saving replaces your own edits to the file on disk."}
             </DialogDescription>
           </DialogHeader>
