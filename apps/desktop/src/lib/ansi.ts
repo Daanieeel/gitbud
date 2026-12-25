@@ -57,28 +57,36 @@ const BLOCKS = [
   { base: 100, key: "bg", offset: 8 },
 ] as const;
 
+/** Reads the color following a 38 or 48 code, keyed by its mode, and how many parameters it
+ * used up. */
+const EXTENDED = new Map([
+  [5, ([index = 0]: number[]) => ({ color: color256(index), used: 2 })],
+  [2, ([r = 0, g = 0, b = 0]: number[]) => ({ color: `rgb(${r}, ${g}, ${b})`, used: 4 })],
+]);
+
 function applySgr(style: AnsiStyle, params: string): AnsiStyle {
   const codes = params.split(";").map((p) => Number(p || "0"));
   let next = { ...style };
   for (let i = 0; i < codes.length; i++) {
     const code = codes[i];
-    const block = BLOCKS.find((b) => code >= b.base && code < b.base + 8);
     if (code === 0) {
       next = {};
-    } else if (block) {
-      next[block.key] = block.offset + code - block.base;
-    } else if (code === 38 || code === 48) {
-      const key = code === 38 ? "fg" : "bg";
-      if (codes[i + 1] === 5) {
-        next[key] = color256(codes[i + 2] ?? 0);
-        i += 2;
-      } else if (codes[i + 1] === 2) {
-        next[key] = `rgb(${codes[i + 2] ?? 0}, ${codes[i + 3] ?? 0}, ${codes[i + 4] ?? 0})`;
-        i += 4;
-      }
-    } else {
-      next = { ...next, ...FLAGS.get(code) };
+      continue;
     }
+    const block = BLOCKS.find((b) => code >= b.base && code < b.base + 8);
+    if (block) {
+      next[block.key] = block.offset + code - block.base;
+      continue;
+    }
+    if (code === 38 || code === 48) {
+      const extended = EXTENDED.get(codes[i + 1])?.(codes.slice(i + 2));
+      if (extended) {
+        next[code === 38 ? "fg" : "bg"] = extended.color;
+        i += extended.used;
+      }
+      continue;
+    }
+    next = { ...next, ...FLAGS.get(code) };
   }
   return next;
 }

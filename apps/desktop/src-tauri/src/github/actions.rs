@@ -1,6 +1,5 @@
 //! CI check details: job steps, job logs and re-runs through the GitHub Actions API, and the
-//! check run output for checks reported by other apps. The serialized types are provider
-//! neutral so other forges can return the same shapes from the same commands.
+//! check run output for checks reported by other apps.
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -212,7 +211,7 @@ pub async fn get_check_detail(
     if raw.is_actions_job() {
         return fetch_job(&gh, owner, repo, raw.id).await;
     }
-    let annotations = if raw.output.annotations_count == 0 {
+    let annotations: Vec<CheckAnnotation> = if raw.output.annotations_count == 0 {
         Vec::new()
     } else {
         let res = send_checked(gh.get(&format!("{path}/annotations?per_page=100"))).await?;
