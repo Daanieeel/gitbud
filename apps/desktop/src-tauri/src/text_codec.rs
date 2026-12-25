@@ -19,11 +19,11 @@ const UTF16_BE_BOM: &[u8] = &[0xFE, 0xFF];
 const BINARY_SNIFF_BYTES: usize = 8000;
 
 fn decode_utf16(bytes: &[u8], read: fn([u8; 2]) -> u16) -> Option<String> {
-    let pairs = bytes.chunks_exact(2);
-    if !pairs.remainder().is_empty() {
+    let (pairs, rest) = bytes.as_chunks::<2>();
+    if !rest.is_empty() {
         return None;
     }
-    let units: Vec<u16> = pairs.map(|pair| read([pair[0], pair[1]])).collect();
+    let units: Vec<u16> = pairs.iter().map(|pair| read(*pair)).collect();
     String::from_utf16(&units).ok()
 }
 
