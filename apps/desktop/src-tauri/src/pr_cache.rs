@@ -101,6 +101,10 @@ fn pool() -> Result<&'static Pool<SqliteConnectionManager>, String> {
                 ",
             )
             .map_err(|e| e.to_string())?;
+        pool.get()
+            .map_err(|e| e.to_string())?
+            .execute_batch(crate::github::etag::SCHEMA)
+            .map_err(|e| e.to_string())?;
         Ok(pool)
     })
     .as_ref()
@@ -598,7 +602,7 @@ pub fn cache_sizes() -> Result<(u64, u64), String> {
     let conn = conn()?;
     let repo_bytes: i64 = conn
         .query_row(
-            "SELECT COALESCE(SUM(pgsize), 0) FROM dbstat WHERE name IN ('pr_list', 'pr_files', 'pr_comments', 'check_runs', 'pr_commits', 'pr_issue_comments', 'pr_reviews', 'issue_list', 'release_list')",
+            "SELECT COALESCE(SUM(pgsize), 0) FROM dbstat WHERE name IN ('pr_list', 'pr_files', 'pr_comments', 'check_runs', 'pr_commits', 'pr_issue_comments', 'pr_reviews', 'issue_list', 'release_list', 'etag_cache')",
             [],
             |row| row.get(0),
         )
@@ -630,6 +634,7 @@ pub fn clear_repo_data() -> Result<(), String> {
         DELETE FROM pr_reviews;
         DELETE FROM issue_list;
         DELETE FROM release_list;
+        DELETE FROM etag_cache;
         VACUUM;
         ",
     )

@@ -1,11 +1,15 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/tauri";
-import { queryKeys } from "@/lib/queryKeys";
 import { useNetworkStore } from "@/store/useNetworkStore";
-import { invalidateRepoAfterSync, useRepoSyncing } from "@/hooks/queries/useGitSync";
+import { invalidateLocalRepoAfterSync, useRepoSyncing } from "@/hooks/queries/useGitSync";
+import { pollDelay } from "@/lib/pollInterval";
+import { currentPollConditions } from "@/hooks/useBackgroundPoll";
+import { refreshOpenPulls } from "@/hooks/refreshOpenPulls";
+import { useGitHubStore } from "@/store/useGitHubStore";
+import { useRateLimitStore } from "@/store/useRateLimitStore";
 
-// The open-PR list refresh is a cheap REST GET — poll it fast right after opening the app or
+// The open-PR change check is one cheap GraphQL query (see `fingerprint.rs`), so poll it fast right after opening the app or
 // switching repos (when "did anything change" is most likely to matter and most worth
 // answering quickly), then back off in two steps as that stops being freshly true.
 // Tiers checked in order — the first one whose `maxElapsedMs` the elapsed time is still under
@@ -16,7 +20,7 @@ const POLL_TIERS: { maxElapsedMs: number; intervalMs: number }[] = [
   { maxElapsedMs: Infinity, intervalMs: 60_000 },
 ];
 // git fetch is a real network git operation (ref advertisement + object transfer), materially
-// pricier than a small REST GET — kept on its own slower, constant cadence rather than riding
+// pricier than that query, so it is kept on its own slower, constant cadence rather than riding
 // the burst/steady schedule above.
 const FETCH_INTERVAL_MS = 90_000;
 
@@ -37,8 +41,8 @@ function isWindowVisible() {
  *    counts and the remote branch list reflect what's actually on origin — never touches the
  *    working tree or local branches, so it's safe to run without the user asking. Runs on its
  *    own constant, slow interval — see FETCH_INTERVAL_MS above for why.
- *  - a refresh of the (already-cached) open-PR list, so a new PR or a new commit pushed to an
- *    existing one shows up without needing to leave and reopen the PR tab
+ *  - a change check over all open PRs, refetching only what changed, so a new PR, commit,
+ *    comment or CI result shows up without needing to leave and reopen the PR tab
  * This shares a three-tier schedule (see constants above — 5s for the first 3 minutes, 30s for
  * the next 30, 60s after that), reset whenever this repo/login is (re)selected — not on every
  * window refocus, so alt-tabbing back and forth doesn't perpetually re-arm the fast interval. A
@@ -70,20 +74,19 @@ export function useProviderSync(repoPath: string | null, login: string | null) {
         await api.gitFetch(repoPath);
         if (cancelled) return;
         useNetworkStore.getState().noteSuccess();
-        invalidateRepoAfterSync(queryClient, repoPath);
+        // Local git state only: PR data is refreshed by the fingerprint check, per change.
+        invalidateLocalRepoAfterSync(queryClient, repoPath);
       } catch (err) {
         if (!cancelled) useNetworkStore.getState().noteError(String(err));
       }
     };
 
-    const refreshOpenPulls = () => {
-      if (!login) return;
-      void queryClient.invalidateQueries({ queryKey: queryKeys.prList(repoPath, login, "open") });
-    };
-
-    const runCheapCheck = async () => {
-      if (cancelled || !isWindowVisible()) return;
-      refreshOpenPulls();
+    const runCheapCheck = async (background = true) => {
+      if (cancelled || !login || !isWindowVisible()) return;
+      if ((useRateLimitStore.getState().pausedUntil ?? 0) > Date.now()) return;
+      if (useGitHubStore.getState().brokenLogin === login) return;
+      if (useNetworkStore.getState().shouldSkip()) return;
+      await refreshOpenPulls(queryClient, repoPath, login, background);
     };
 
     // Self-rescheduling rather than setInterval, since the delay itself changes (fast → steady)
@@ -95,7 +98,8 @@ export function useProviderSync(repoPath: string | null, login: string | null) {
     let cheapTimer: ReturnType<typeof setTimeout>;
     const scheduleCheapCheck = () => {
       const elapsed = Date.now() - burstStartedAt;
-      const delay = POLL_TIERS.find((tier) => elapsed < tier.maxElapsedMs)!.intervalMs;
+      const base = POLL_TIERS.find((tier) => elapsed < tier.maxElapsedMs)!.intervalMs;
+      const delay = pollDelay(base, currentPollConditions());
       cheapTimer = setTimeout(() => {
         void runCheapCheck().finally(() => {
           if (!cancelled) scheduleCheapCheck();
@@ -103,7 +107,8 @@ export function useProviderSync(repoPath: string | null, login: string | null) {
       }, delay);
     };
 
-    void runCheapCheck();
+    // Selecting a repo is the user's doing; the timer's checks are background ones.
+    void runCheapCheck(false);
     scheduleCheapCheck();
     void fetchRemote();
     const fetchTimer = setInterval(() => void fetchRemote(), FETCH_INTERVAL_MS);

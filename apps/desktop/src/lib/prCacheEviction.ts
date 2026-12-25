@@ -10,6 +10,7 @@ const REPO_SCOPED_PR_PREFIXES = [
   "pr-list",
   "pr-detail",
   "check-runs",
+  "check-runs-cached",
   "pr-meta",
   "pr-commits",
   "pr-issue-comments",

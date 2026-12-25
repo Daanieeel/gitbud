@@ -1,11 +1,22 @@
+use super::client;
+use super::etag;
+use super::token_cache::TokenCache;
 use crate::process_ext::NoWindowExt;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 
 const KEYRING_SERVICE: &str = "com.gitbud.app";
-/// GitBud's own GitHub App client ID — public (not secret), used unless the user configures
-/// their own in Settings. Device flow needs no client secret at all.
+/// The default client ID, used unless the user configures their own in Settings. It is public,
+/// not a secret: the device flow needs no client secret.
+///
+/// App type (#109): this is the GitHub CLI's OAuth App ("The \"GitHub CLI\" OAuth app" in
+/// cli/cli's `internal/authflow/flow.go`), not a GitHub App (whose client IDs start with `Iv1.`
+/// or `Iv23`). OAuth App tokens don't expire on a schedule and come without a refresh token, so
+/// there is no refresh flow; `scope` applies, and the broad `repo` scope is what private
+/// repositories require. A revoked token answers 401 and leads to signing in again. A user who
+/// configures their own GitHub App with expiring tokens gets the same sign-in-again prompt when
+/// a token expires.
 const DEFAULT_CLIENT_ID: &str = "178c6fc778ccc68e1d6a";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -33,8 +44,10 @@ pub struct DeviceCodeResponse {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "status")]
 pub enum PollResult {
+    /// `interval` is only set when GitHub answered `slow_down`: the interval it asked for, or
+    /// 0 when it named none. The caller must then wait at least 5 seconds longer than before.
     #[serde(rename = "pending")]
-    Pending,
+    Pending { interval: Option<u32> },
     #[serde(rename = "success")]
     Success { account: Account },
     #[serde(rename = "denied")]
@@ -100,7 +113,9 @@ pub fn set_host(host: &str) -> Result<(), String> {
         .trim()
         .trim_start_matches("https://")
         .trim_start_matches("http://");
-    fs::write(host_file()?, trimmed).map_err(|e| e.to_string())
+    fs::write(host_file()?, trimmed).map_err(|e| e.to_string())?;
+    TokenCache::global().clear();
+    Ok(())
 }
 
 /// REST API base for a GitHub host: api.github.com for github.com itself, or
@@ -141,27 +156,45 @@ fn save_accounts(accounts: &[Account]) -> Result<(), String> {
     fs::write(accounts_file()?, contents).map_err(|e| e.to_string())
 }
 
-pub fn get_token(login: &str) -> Result<String, String> {
+fn read_keychain(login: &str) -> Result<String, String> {
     keyring::Entry::new(KEYRING_SERVICE, login)
         .and_then(|entry| entry.get_password())
-        .map_err(|_| format!("GitHub sign-in for {login} is no longer available (its token is missing from the system keychain) — please sign in again."))
+        .map_err(|_| format!("GitHub sign-in for {login} is no longer available (its token is missing from the system keychain), please sign in again."))
+}
+
+/// The account's token, from memory after the first keychain read of the session. Blocking on
+/// that first read, so async code must use `get_token_async`.
+pub fn get_token(login: &str) -> Result<String, String> {
+    TokenCache::global()
+        .get_with(login, || read_keychain(login))
+        .map(|secret| secret.expose().to_string())
+}
+
+/// `get_token` that never blocks an async worker: a cache hit returns directly, a miss reads the
+/// keychain (which may open an OS prompt) on the blocking pool.
+pub async fn get_token_async(login: &str) -> Result<String, String> {
+    if let Some(cached) = TokenCache::global().peek(login) {
+        return cached.map(|secret| secret.expose().to_string());
+    }
+    let login = login.to_string();
+    tauri::async_runtime::spawn_blocking(move || get_token(&login))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Cheap existence check for `get_token`, used to prune accounts whose keychain entry has
 /// gone missing (e.g. removed via Keychain Access, or restored from a backup on another
 /// machine) before they can surface a confusing error in the UI.
 pub fn has_token(login: &str) -> bool {
-    let res = keyring::Entry::new(KEYRING_SERVICE, login).and_then(|entry| entry.get_password());
-    if let Err(e) = &res {
-        println!("has_token error for {}: {:?}", login, e);
-    }
-    res.is_ok()
+    get_token(login).is_ok()
 }
 
 pub fn remove_account(login: &str) -> Result<Vec<Account>, String> {
     if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, login) {
         let _ = entry.delete_credential();
     }
+    TokenCache::global().forget(login);
+    etag::forget_account(login);
     let mut accounts = list_accounts()?;
     accounts.retain(|a| a.login != login);
     save_accounts(&accounts)?;
@@ -199,6 +232,7 @@ fn save_account(account: Account, token: &str) -> Result<Vec<Account>, String> {
     keyring::Entry::new(KEYRING_SERVICE, &account.login)
         .and_then(|entry| entry.set_password(token))
         .map_err(|e| format!("could not store token in OS keychain: {e}"))?;
+    TokenCache::global().put(&account.login, token);
 
     let mut accounts = list_accounts()?;
     accounts.retain(|a| a.login != account.login);
@@ -207,18 +241,16 @@ fn save_account(account: Account, token: &str) -> Result<Vec<Account>, String> {
     Ok(accounts)
 }
 
-const USER_AGENT: &str = "GitBud";
-
 /// Fetches the account for a token and persists it (keychain + accounts.json). Shared by
 /// both the device-flow success path and `gh` CLI token detection.
 async fn complete_login(host: &str, token: &str) -> Result<Account, String> {
-    let client = reqwest::Client::new();
-    let user = client
+    let user = client::http()
         .get(format!("{}/user", api_base(host)))
         .header("Authorization", format!("Bearer {token}"))
-        .header("User-Agent", USER_AGENT)
         .send()
         .await
+        .map_err(|e| e.to_string())?
+        .error_for_status()
         .map_err(|e| e.to_string())?
         .json::<GitHubUserResponse>()
         .await
@@ -261,11 +293,9 @@ pub async fn detect_gh_cli() -> Result<Option<Account>, String> {
 }
 
 pub async fn start_device_flow(host: &str, client_id: &str) -> Result<DeviceCodeResponse, String> {
-    let client = reqwest::Client::new();
-    let res = client
+    let res = client::http()
         .post(format!("{}/login/device/code", web_base(host)))
         .header("Accept", "application/json")
-        .header("User-Agent", USER_AGENT)
         .form(&[
             ("client_id", client_id),
             ("scope", "repo read:public_key read:gpg_key"),
@@ -289,6 +319,7 @@ pub async fn start_device_flow(host: &str, client_id: &str) -> Result<DeviceCode
 struct AccessTokenResponse {
     access_token: Option<String>,
     error: Option<String>,
+    interval: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -307,11 +338,24 @@ pub async fn poll_device_flow(
     client_id: &str,
     device_code: &str,
 ) -> Result<PollResult, String> {
-    let client = reqwest::Client::new();
-    let res = client
-        .post(format!("{}/login/oauth/access_token", web_base(host)))
+    let url = format!("{}/login/oauth/access_token", web_base(host));
+    let res = request_access_token(&url, client_id, device_code).await?;
+
+    if let Some(token) = &res.access_token {
+        let account = complete_login(host, token).await?;
+        return Ok(PollResult::Success { account });
+    }
+    poll_state(res)
+}
+
+async fn request_access_token(
+    url: &str,
+    client_id: &str,
+    device_code: &str,
+) -> Result<AccessTokenResponse, String> {
+    client::http()
+        .post(url)
         .header("Accept", "application/json")
-        .header("User-Agent", USER_AGENT)
         .form(&[
             ("client_id", client_id),
             ("device_code", device_code),
@@ -322,15 +366,16 @@ pub async fn poll_device_flow(
         .map_err(|e| e.to_string())?
         .json::<AccessTokenResponse>()
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())
+}
 
-    if let Some(token) = res.access_token {
-        let account = complete_login(host, &token).await?;
-        return Ok(PollResult::Success { account });
-    }
-
+/// What a token response without a token means.
+fn poll_state(res: AccessTokenResponse) -> Result<PollResult, String> {
     match res.error.as_deref() {
-        Some("authorization_pending") | Some("slow_down") => Ok(PollResult::Pending),
+        Some("authorization_pending") => Ok(PollResult::Pending { interval: None }),
+        Some("slow_down") => Ok(PollResult::Pending {
+            interval: Some(res.interval.unwrap_or(0)),
+        }),
         Some("expired_token") => Ok(PollResult::Expired),
         Some("access_denied") => Ok(PollResult::Denied),
         Some(other) => Err(format!("GitHub auth error: {other}")),
@@ -340,7 +385,33 @@ pub async fn poll_device_flow(
 
 #[cfg(test)]
 mod tests {
+    use super::super::mock::{Mock, Reply};
     use super::*;
+
+    #[test]
+    fn slow_down_reports_the_new_interval() {
+        tauri::async_runtime::block_on(async {
+            let mock = Mock::start(|_, index| {
+                let bodies = [
+                    r#"{"error":"authorization_pending"}"#,
+                    r#"{"error":"slow_down","interval":10}"#,
+                    r#"{"error":"slow_down"}"#,
+                ];
+                Reply::json(200, bodies[index])
+            })
+            .await;
+            let mut intervals = Vec::new();
+            for _ in 0..3 {
+                let res = request_access_token(&mock.url, "id", "code")
+                    .await
+                    .expect("request");
+                if let Ok(PollResult::Pending { interval }) = poll_state(res) {
+                    intervals.push(interval);
+                }
+            }
+            assert_eq!(intervals, [None, Some(10), Some(0)]);
+        });
+    }
 
     #[test]
     fn api_base_uses_dotcom_api_host() {

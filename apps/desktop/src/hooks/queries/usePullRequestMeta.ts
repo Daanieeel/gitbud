@@ -4,6 +4,9 @@ import { api } from "@/lib/tauri";
 import { queryKeys } from "@/lib/queryKeys";
 import { useNetworkStore } from "@/store/useNetworkStore";
 import type { PullRequest } from "@/lib/types";
+import { useBackgroundPoll } from "@/hooks/useBackgroundPoll";
+import { isBackgroundFetch } from "@/lib/pollPriority";
+import { prMetaPollMs } from "@/lib/pollInterval";
 
 /** The single-PR fetch behind the header/sidebar/conversation tab — GitHub's list-PRs endpoint
  * never returns `mergeable`/`mergeable_state`/full `requested_reviewers`/`assignees`/`milestone`
@@ -11,8 +14,8 @@ import type { PullRequest } from "@/lib/types";
  * the list-sourced `pr` object. `initialData` seeds instantly from that list-sourced object (no
  * spinner) — it already went through `usePullRequestList`'s own cached-mirror-seed-then-live-
  * fetch dance, so this doesn't need a second offline-mirror round-trip of its own — then the
- * live fetch here replaces it with the freshly-computed fields once it resolves, polled at the
- * same cadence CI already uses (`prPollIntervalMs`) since reviewers/labels/mergeability are
+ * live fetch here replaces it with the freshly-computed fields once it resolves, polled (see
+ * `prMetaPollMs`) since reviewers/labels/mergeability are
  * exactly the kind of state a teammate can change mid-review. */
 export function usePullRequestMeta(
   repoPath: string | null,
@@ -21,9 +24,11 @@ export function usePullRequestMeta(
   pollIntervalMs: number | null,
 ) {
   const number = pr?.number ?? null;
-  return useQuery({
-    queryKey: queryKeys.prMeta(repoPath ?? "", login ?? "", number ?? -1),
+  const queryKey = queryKeys.prMeta(repoPath ?? "", login ?? "", number ?? -1);
+  const query = useQuery({
+    queryKey,
     queryFn: async () => {
+      const background = isBackgroundFetch(queryKey);
       if (!repoPath || !login || number === null) {
         throw new Error("usePullRequestMeta: query ran while disabled");
       }
@@ -31,7 +36,7 @@ export function usePullRequestMeta(
         throw new Error("Skipping GitHub request: already offline.");
       }
       try {
-        const meta = await api.githubGetPullRequest(repoPath, login, number);
+        const meta = await api.githubGetPullRequest(repoPath, login, number, background);
         useNetworkStore.getState().noteSuccess();
         return meta;
       } catch (err) {
@@ -41,8 +46,9 @@ export function usePullRequestMeta(
     },
     enabled: !!repoPath && !!login && number !== null,
     initialData: pr ?? undefined,
-    refetchInterval: pollIntervalMs ?? false,
   });
+  useBackgroundPoll(queryKey, pollIntervalMs && prMetaPollMs(query.data, pollIntervalMs));
+  return query;
 }
 
 /** Retargets the PR onto a different base branch — the sidebar's own base-branch select, using

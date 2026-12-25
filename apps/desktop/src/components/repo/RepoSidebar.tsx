@@ -43,6 +43,7 @@ import { PinToSectionDialog } from "./PinToSectionDialog";
 import { WorkspacePicker } from "./WorkspacePicker";
 import { AccountBar } from "@/components/github/AccountBar";
 import { OfflineIndicator } from "@/components/layout/OfflineIndicator";
+import { RateLimitNotice } from "@/components/layout/RateLimitNotice";
 import { GitHubMark, GitLabMark, BitbucketMark } from "@gitbud/ui/brand-logo";
 import { ResizeHandle } from "@/components/layout/ResizeHandle";
 import { useResizableWidth } from "@/hooks/useResizableWidth";
@@ -703,6 +704,7 @@ export function RepoSidebar() {
                 <OfflineIndicator iconOnly />
               </div>
             )}
+            <RateLimitNotice iconOnly />
             <AccountBar collapsed />
           </>
         ) : (
@@ -926,6 +928,7 @@ export function RepoSidebar() {
                 <OfflineIndicator />
               </div>
             )}
+            <RateLimitNotice />
             <AccountBar />
           </>
         )}

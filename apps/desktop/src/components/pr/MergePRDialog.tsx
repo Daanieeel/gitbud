@@ -105,6 +105,7 @@ export function MergePRDialog({
     refetch: refetchRuns,
     isFetching: runsFetching,
     dataUpdatedAt: runsUpdatedAt,
+    pollMs,
   } = useCheckRuns(
     open ? repoPath : null,
     open ? login : null,
@@ -309,7 +310,7 @@ export function MergePRDialog({
                 dataUpdatedAt={runsUpdatedAt}
                 isFetching={runsFetching}
                 onRefresh={() => void refetchRuns()}
-                pollIntervalMs={open ? prPollIntervalMs(pr, isPrTabActive, true) : null}
+                pollIntervalMs={pollMs}
               />
             </div>
             <div className="flex flex-col gap-1 rounded-md border border-border p-1 text-xs">
@@ -334,11 +335,11 @@ export function MergePRDialog({
                 <div className="flex max-h-40 flex-col overflow-auto">
                   {runs.map((r) => (
                     <a
-                      key={r.name}
+                      key={`${r.name} ${r.html_url}`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
-                        void openUrl(r.html_url);
+                        if (r.html_url) void openUrl(r.html_url);
                       }}
                       className="flex items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-accent"
                     >

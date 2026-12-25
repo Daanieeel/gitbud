@@ -227,6 +227,11 @@ export function PRList({
                               #{pr.number} by {pr.author_login}
                             </span>
                             <CIBadge
+                              summaryOfPr={
+                                pr.state === "open" && pr.number !== selectedNumber
+                                  ? pr.number
+                                  : undefined
+                              }
                               repoPath={repoPath}
                               login={login}
                               sha={pr.head_sha}

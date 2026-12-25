@@ -6,14 +6,16 @@ import { Button } from "@gitbud/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@gitbud/ui/tooltip";
 import { cn } from "@gitbud/ui/utils";
 import { ApiErrorCard } from "@/components/ApiErrorCard";
+import { SignInAgain } from "@/components/github/SignInAgain";
 import { ResizeHandle } from "@/components/layout/ResizeHandle";
 import { useReleaseList } from "@/hooks/queries/useReleases";
 import { useRemoteInfo } from "@/hooks/useRemoteInfo";
 import { useResizableWidth } from "@/hooks/useResizableWidth";
+import { isBrokenTokenError } from "@/lib/githubAuth";
 import { queryKeys } from "@/lib/queryKeys";
 import { previousRelease } from "@/lib/releases";
 import { api } from "@/lib/tauri";
-import { isBrokenTokenError, useGitHubStore } from "@/store/useGitHubStore";
+import { useGitHubStore } from "@/store/useGitHubStore";
 import { useNetworkStore } from "@/store/useNetworkStore";
 import { useReleaseStore } from "@/store/useReleaseStore";
 import { useRepoStore } from "@/store/useRepoStore";
@@ -29,7 +31,7 @@ const EMPTY_PANE =
 export function ReleaseTab() {
   const repoPath = useRepoStore((s) => s.selectedRepo);
   const currentLogin = useGitHubStore((s) => s.currentLogin);
-  const reauth = useGitHubStore((s) => s.reauth);
+  const brokenLogin = useGitHubStore((s) => s.brokenLogin);
   const openSignIn = useGitHubStore((s) => s.openSignIn);
   const selectedId = useReleaseStore((s) => s.selectedId);
   const select = useReleaseStore((s) => s.select);
@@ -40,7 +42,6 @@ export function ReleaseTab() {
   const queryClient = useQueryClient();
   const { width, onPointerDown } = useResizableWidth("panel-width:release-list", 280, 240, 640);
   const [hasRemote, setHasRemote] = useState<boolean | null>(null);
-  const [reauthing, setReauthing] = useState(false);
 
   useEffect(() => {
     setHasRemote(null);
@@ -84,23 +85,8 @@ export function ReleaseTab() {
     );
   }
 
-  if (loadError && isBrokenTokenError(loadError)) {
-    return (
-      <div className={EMPTY_PANE}>
-        <TriangleAlertIcon className="size-8 text-destructive" />
-        <p className="max-w-sm">{loadError}</p>
-        <Button
-          variant="secondary"
-          disabled={reauthing}
-          onClick={() => {
-            setReauthing(true);
-            void reauth(currentLogin).finally(() => setReauthing(false));
-          }}
-        >
-          {reauthing ? "Reconnecting…" : "Reconnect GitHub"}
-        </Button>
-      </div>
-    );
+  if (brokenLogin === currentLogin || (loadError && isBrokenTokenError(loadError))) {
+    return <SignInAgain login={currentLogin} />;
   }
 
   if (hasRemote === false) {

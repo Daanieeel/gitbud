@@ -23,6 +23,7 @@ import {
   useIdentityStore,
   type UnifiedIdentity,
 } from "@/store/useIdentityStore";
+import { BROKEN_SIGN_IN_TEXT } from "@/lib/githubAuth";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { ConfirmPopover } from "./ConfirmPopover";
 
@@ -30,6 +31,7 @@ import { ConfirmPopover } from "./ConfirmPopover";
 export function ProfileList() {
   const accounts = useGitHubStore((s) => s.accounts);
   const brokenLogin = useGitHubStore((s) => s.brokenLogin);
+  const brokenReason = useGitHubStore((s) => s.brokenReason);
   const removeAccount = useGitHubStore((s) => s.removeAccount);
   const reauth = useGitHubStore((s) => s.reauth);
   const sshIdentities = useIdentityStore((s) => s.sshIdentities);
@@ -130,14 +132,14 @@ export function ProfileList() {
                       disabled={reauthingLogin === identity.login}
                       onClick={() => {
                         setReauthingLogin(identity.login);
-                        void reauth(identity.login).finally(() => setReauthingLogin(null));
+                        void reauth().finally(() => setReauthingLogin(null));
                       }}
                     >
                       <TriangleAlertIcon className="size-3.5 text-destructive" />
                       Reconnect
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>Token missing from the system keychain</TooltipContent>
+                  <TooltipContent>The token {BROKEN_SIGN_IN_TEXT[brokenReason]}</TooltipContent>
                 </Tooltip>
               ) : (
                 <>

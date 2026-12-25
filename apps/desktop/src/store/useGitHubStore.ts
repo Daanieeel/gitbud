@@ -1,13 +1,11 @@
 import { create } from "zustand";
+import { listen } from "@tauri-apps/api/event";
+import { toast } from "sonner";
+import { nextPollInterval } from "@/lib/deviceFlow";
+import type { BrokenReason } from "@/lib/githubAuth";
+import { queryClient } from "@/lib/queryClient";
 import { api } from "@/lib/tauri";
 import type { DeviceCodeResponse, GitHubAccount } from "@/lib/types";
-
-/** Matches the message `get_token` (src-tauri/src/github/auth.rs) returns when an account's
- * OS keychain entry is missing, so any call site can recognize it and offer re-auth instead
- * of just surfacing the raw error. */
-export function isBrokenTokenError(error: string): boolean {
-  return error.includes("missing from the system keychain");
-}
 
 type DeviceFlowStatus = "waiting" | "denied" | "expired" | "error";
 
@@ -24,13 +22,14 @@ interface GitHubState {
   deviceFlow: DeviceFlowState | null;
   pollGeneration: number;
 
-  // Set when a GitHub API call fails because the account's OS keychain token is gone (see
-  // `useGitHubStore.init`'s doc comment) — surfaced as a banner/link prompting re-auth,
-  // rather than a raw error string wherever the failing call happened to be.
+  // The account whose token is unusable (missing from the keychain, or rejected by GitHub).
+  // Its queries stop and one "sign in again" state is shown instead of repeated errors. The
+  // account itself is kept until the user removes it.
   brokenLogin: string | null;
-  setBrokenLogin: (login: string | null) => void;
-  /** Drops the broken account and starts the device-flow sign-in so the user can reconnect it in one click. */
-  reauth: (login: string) => Promise<void>;
+  brokenReason: BrokenReason;
+  markBroken: (login: string, reason: BrokenReason) => void;
+  /** Starts the device-flow sign-in so the user can reconnect the broken account. */
+  reauth: () => Promise<void>;
 
   init: () => Promise<void>;
   setClientId: (clientId: string) => Promise<void>;
@@ -44,9 +43,7 @@ interface GitHubState {
   cancelSignIn: () => void;
   tryGhCli: () => Promise<boolean>;
 
-  signInOpen: boolean;
   openSignIn: () => void;
-  closeSignIn: () => void;
 }
 
 export const useGitHubStore = create<GitHubState>((set, get) => ({
@@ -56,18 +53,14 @@ export const useGitHubStore = create<GitHubState>((set, get) => ({
   deviceFlow: null,
   pollGeneration: 0,
   brokenLogin: null,
-  signInOpen: false,
+  brokenReason: "missing",
 
-  setBrokenLogin: (login) => set({ brokenLogin: login }),
-  openSignIn: () => set({ signInOpen: true }),
-  closeSignIn: () => set({ signInOpen: false }),
-
-  reauth: async (login) => {
-    await get().removeAccount(login);
-    set({ brokenLogin: null, signInOpen: true });
-  },
+  markBroken: (login, reason) => set({ brokenLogin: login, brokenReason: reason }),
+  openSignIn: () => void get().startSignIn(),
+  reauth: () => get().startSignIn(),
 
   init: async () => {
+    listenForRejectedTokens();
     const [storedAccounts, clientId] = await Promise.all([
       api.githubListAccounts(),
       api.githubGetClientId(),
@@ -91,6 +84,7 @@ export const useGitHubStore = create<GitHubState>((set, get) => ({
   removeAccount: async (login) => {
     const accounts = await api.githubRemoveAccount(login);
     set({ accounts });
+    if (get().brokenLogin === login) set({ brokenLogin: null });
     if (get().currentLogin === login) {
       set({ currentLogin: accounts[0]?.login ?? null });
     }
@@ -109,11 +103,18 @@ export const useGitHubStore = create<GitHubState>((set, get) => ({
     const generation = get().pollGeneration + 1;
     set({ pollGeneration: generation });
 
-    const code = await api.githubStartDeviceFlow(clientId);
+    let code: DeviceCodeResponse;
+    try {
+      code = await api.githubStartDeviceFlow(clientId);
+    } catch (err) {
+      toast.error(String(err));
+      return;
+    }
     if (get().pollGeneration !== generation) return;
     set({ deviceFlow: { code, status: "waiting" } });
 
     const deadline = Date.now() + code.expires_in * 1000;
+    let interval = code.interval;
     const poll = async () => {
       if (get().pollGeneration !== generation) return;
       if (Date.now() > deadline) {
@@ -132,6 +133,7 @@ export const useGitHubStore = create<GitHubState>((set, get) => ({
             currentLogin: result.account.login,
             deviceFlow: null,
           }));
+          signedIn(result.account.login);
           return;
         }
         if (result.status === "denied") {
@@ -142,12 +144,13 @@ export const useGitHubStore = create<GitHubState>((set, get) => ({
           set({ deviceFlow: { code, status: "expired" } });
           return;
         }
-        setTimeout(() => void poll(), code.interval * 1000);
+        interval = nextPollInterval(interval, result.interval);
+        setTimeout(() => void poll(), interval * 1000);
       } catch (err) {
         set({ deviceFlow: { code, status: "error", error: String(err) } });
       }
     };
-    setTimeout(() => void poll(), code.interval * 1000);
+    setTimeout(() => void poll(), interval * 1000);
   },
 
   cancelSignIn: () => {
@@ -161,6 +164,28 @@ export const useGitHubStore = create<GitHubState>((set, get) => ({
       accounts: [...s.accounts.filter((a) => a.login !== account.login), account],
       currentLogin: account.login,
     }));
+    signedIn(account.login);
     return true;
   },
 }));
+
+/** Clears the sign-in-again state for a freshly signed-in account and refetches what failed. */
+function signedIn(login: string) {
+  if (useGitHubStore.getState().brokenLogin === login) {
+    useGitHubStore.setState({ brokenLogin: null });
+  }
+  void queryClient.invalidateQueries();
+}
+
+let listening = false;
+
+/** The Rust client announces a token GitHub rejected (401) once, whichever request hit it. */
+function listenForRejectedTokens() {
+  if (listening) return;
+  listening = true;
+  void listen<{ login: string }>("github-auth-expired", (event) => {
+    useGitHubStore.getState().markBroken(event.payload.login, "revoked");
+  }).catch(() => {
+    listening = false;
+  });
+}

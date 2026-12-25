@@ -3,6 +3,7 @@ import { TriangleAlertIcon } from "lucide-react";
 import { ConflictNotice } from "../ConflictNotice";
 import { conflictChecksExplanation, conflictState } from "@/lib/mergeReadiness";
 import { CheckDetailView } from "@/components/ci/CheckDetailView";
+import { openCheck } from "@/lib/openCheck";
 import { runIcon, runStatusLabel } from "../CIBadge";
 import { CheckRunsRefresh } from "../CheckRunsRefresh";
 import { PRMergeReadiness } from "./PRMergeReadiness";
@@ -20,7 +21,7 @@ function CheckRunRow({ run, onOpen }: { run: CheckRun; onOpen: (run: CheckRun) =
   return (
     <button
       type="button"
-      onClick={() => onOpen(run)}
+      onClick={() => openCheck(run, onOpen)}
       className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm focus-ring hover:bg-accent"
     >
       {runIcon(run)}
@@ -39,6 +40,7 @@ export function ChecksTab({ repoPath, login, pr }: ChecksTabProps) {
     refetch,
     isFetching,
     dataUpdatedAt,
+    pollMs,
   } = useCheckRuns(repoPath, login, pr.head_sha, prPollIntervalMs(pr, isPrTabActive, true));
   const { data: requirements } = useBranchProtectionRequirements(repoPath, login, pr.base_ref);
   const requiredContexts = requirements?.required_contexts ?? [];
@@ -103,7 +105,7 @@ export function ChecksTab({ repoPath, login, pr }: ChecksTabProps) {
           dataUpdatedAt={dataUpdatedAt}
           isFetching={isFetching}
           onRefresh={() => void refetch()}
-          pollIntervalMs={prPollIntervalMs(pr, isPrTabActive, true)}
+          pollIntervalMs={pollMs}
         />
       </div>
       {required.length > 0 && (
@@ -111,7 +113,7 @@ export function ChecksTab({ repoPath, login, pr }: ChecksTabProps) {
           <span className="px-2 text-xs font-medium text-muted-foreground">Required</span>
           {required.map((r) => (
             <CheckRunRow
-              key={r.html_url}
+              key={`${r.name} ${r.html_url}`}
               run={r}
               onOpen={(run) => setOpened({ sha: pr.head_sha, run })}
             />
@@ -125,7 +127,7 @@ export function ChecksTab({ repoPath, login, pr }: ChecksTabProps) {
           </span>
           {optional.map((r) => (
             <CheckRunRow
-              key={r.html_url}
+              key={`${r.name} ${r.html_url}`}
               run={r}
               onOpen={(run) => setOpened({ sha: pr.head_sha, run })}
             />

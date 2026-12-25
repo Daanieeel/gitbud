@@ -10,13 +10,16 @@ import { toast } from "sonner";
 import { api } from "@/lib/tauri";
 import { queryKeys } from "@/lib/queryKeys";
 import { useNetworkStore } from "@/store/useNetworkStore";
-import { isBrokenTokenError, useGitHubStore } from "@/store/useGitHubStore";
+import { useGitHubStore } from "@/store/useGitHubStore";
+import { brokenReasonOf, isBrokenTokenError } from "@/lib/githubAuth";
+import { retryUnlessRateLimited } from "@/lib/rateLimit";
 import type { ReleaseAsset, ReleasePage } from "@/lib/types";
 
 /** Paginated releases, seeding the first page from the local mirror so it shows at once and
  * while offline. */
 export function useReleaseList(repoPath: string | null, login: string | null) {
   const queryClient = useQueryClient();
+  const signedOut = useGitHubStore((s) => s.brokenLogin !== null && s.brokenLogin === login);
   const query = useInfiniteQuery({
     queryKey: queryKeys.releaseList(repoPath ?? "", login ?? ""),
     queryFn: async ({ pageParam }) => {
@@ -41,19 +44,20 @@ export function useReleaseList(repoPath: string | null, login: string | null) {
       try {
         const page = await api.githubListReleases(repoPath, login, pageParam);
         useNetworkStore.getState().noteSuccess();
-        useGitHubStore.getState().setBrokenLogin(null);
         return page;
       } catch (err) {
         const message = String(err);
         useNetworkStore.getState().noteError(message);
-        if (isBrokenTokenError(message)) useGitHubStore.getState().setBrokenLogin(login);
+        if (isBrokenTokenError(message)) {
+          useGitHubStore.getState().markBroken(login, brokenReasonOf(message));
+        }
         throw err;
       }
     },
     initialPageParam: 1,
     getNextPageParam: (lastPage, allPages) => (lastPage.has_more ? allPages.length + 1 : undefined),
-    enabled: !!repoPath && !!login,
-    retry: 1,
+    enabled: !!repoPath && !!login && !signedOut,
+    retry: retryUnlessRateLimited,
   });
   return { ...query, releases: query.data?.pages.flatMap((p) => p.releases) ?? [] };
 }
