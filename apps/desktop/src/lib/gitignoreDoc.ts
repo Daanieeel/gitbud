@@ -121,7 +121,7 @@ function insert(text: string, at: number, bodies: string[]): string {
   const last = lines.at(-1);
   const unterminated = at >= lines.length && last !== undefined && last.eol === "";
   if (unterminated) lines[lines.length - 1] = { ...last, eol };
-  const added = bodies.map((body) => ({ body, eol }));
+  const added: Line[] = bodies.map((body) => ({ body, eol }));
   // A file without a final newline stays one.
   if (unterminated) added[added.length - 1].eol = "";
   lines.splice(at, 0, ...added);

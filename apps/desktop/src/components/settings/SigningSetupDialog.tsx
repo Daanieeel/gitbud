@@ -8,6 +8,7 @@ import {
   KeyRoundIcon,
   Loader2Icon,
   ShieldCheckIcon,
+  SparklesIcon,
   SquareArrowOutUpRightIcon,
   XIcon,
 } from "lucide-react";
