@@ -15,6 +15,10 @@ import type {
   ClosingIssueRef,
   CommitDetail,
   CommitEntry,
+  EditorCliStatus,
+  InstallableTool,
+  InstallOutcome,
+  InstallPlan,
   ConflictSides,
   CommitSearchResult,
   CommitVerification,
@@ -90,7 +94,9 @@ export const api = {
     invoke<void>("resolve_conflict_with_content", { repoPath, path, content }),
 
   hasGpg: () => invoke<boolean>("has_gpg"),
-  installGpgViaBrew: () => invoke<void>("install_gpg_via_brew"),
+  getInstallPlan: (tool: InstallableTool) => invoke<InstallPlan>("get_install_plan", { tool }),
+  installTool: (tool: InstallableTool) => invoke<InstallOutcome>("install_tool", { tool }),
+  hasLfsBinary: () => invoke<boolean>("has_lfs_binary"),
   listGpgKeys: () => invoke<[string, string][]>("list_gpg_keys"),
   generateGpgKey: (name: string, email: string) =>
     invoke<string>("generate_gpg_key", { name, email }),
@@ -302,6 +308,9 @@ export const api = {
 
   pathExists: (path: string) => invoke<boolean>("path_exists", { path }),
   openInTerminal: (path: string) => invoke<void>("open_in_terminal", { path }),
+  getEditorCliStatus: (editor: string) =>
+    invoke<EditorCliStatus | null>("get_editor_cli_status", { editor }),
+  installEditorCli: (editor: string) => invoke<string>("install_editor_cli", { editor }),
   openInEditor: (path: string, editor: string, customAppPath: string | null) =>
     invoke<void>("open_in_editor", { path, editor, customAppPath }),
   getAppIcon: (appPath: string) => invoke<string | null>("get_app_icon", { appPath }),

@@ -154,12 +154,14 @@ export function isFailed(conclusion: string | null): boolean {
   return conclusion !== null && FAILED.has(conclusion);
 }
 
+interface OpenSections {
+  steps: Set<number>;
+  groups: Set<number>;
+}
+
 /** What to show open at first: the first failing step, and within it any group hiding an
  * error. */
-export function initialOpen(
-  lines: LogLine[],
-  steps: CiStep[],
-): { steps: Set<number>; groups: Set<number> } {
+export function initialOpen(lines: LogLine[], steps: CiStep[]): OpenSections {
   const failing = steps.findIndex((s) => isFailed(s.conclusion));
   const groups = new Set<number>();
   lines.forEach((line, i) => {

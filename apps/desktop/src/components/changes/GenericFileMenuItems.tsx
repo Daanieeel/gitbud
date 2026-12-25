@@ -7,6 +7,7 @@ import { GitHubMark, GitLabMark, BitbucketMark } from "@gitbud/ui/brand-logo";
 import { copyToClipboard } from "@/lib/clipboard";
 import { remoteFileUrl, type RemoteProvider } from "@/lib/remote-provider";
 import { api } from "@/lib/tauri";
+import { openInEditor } from "@/lib/openInEditor";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { CUSTOM_EDITOR_ID, customEditorName, findEditor } from "@/lib/editors";
 import { useCustomEditorIcon } from "@/hooks/queries/useCustomEditorIcon";
@@ -86,10 +87,7 @@ export function GenericFileMenuItems({
       {fileExists && (favoriteEditorOption || isCustomEditor) && (
         <ContextMenuItem
           onSelect={() => {
-            if (!favoriteEditorId) return;
-            void api
-              .openInEditor(`${repoPath}/${path}`, favoriteEditorId, customEditorCommand)
-              .catch((err) => toast.error(String(err)));
+            void openInEditor(`${repoPath}/${path}`);
           }}
         >
           {favoriteEditorOption ? (

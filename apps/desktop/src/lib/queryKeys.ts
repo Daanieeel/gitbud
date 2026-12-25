@@ -5,6 +5,9 @@
 // what the fs-watcher's `repo-changed` event uses instead of a hand-maintained refresh list.
 export const queryKeys = {
   workspaces: ["workspaces"] as const,
+  installPlan: (tool: string) => ["install-plan", tool] as const,
+  editorCli: (editorId: string) => ["editor-cli", editorId] as const,
+  lfsBinary: ["lfs-binary"] as const,
   customEditorIcon: (appPath: string) => ["custom-editor-icon", appPath] as const,
 
   repo: (repoPath: string) => ["repo", repoPath] as const,

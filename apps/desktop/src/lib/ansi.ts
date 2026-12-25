@@ -91,12 +91,14 @@ function applySgr(style: AnsiStyle, params: string): AnsiStyle {
   return next;
 }
 
+interface ParsedAnsi {
+  spans: AnsiSpan[];
+  end: AnsiStyle;
+}
+
 /** Splits a line into styled spans. `start` is the state left over from previous lines, `end`
  * is what to pass to the next one. */
-export function parseAnsi(
-  text: string,
-  start: AnsiStyle = {},
-): { spans: AnsiSpan[]; end: AnsiStyle } {
+export function parseAnsi(text: string, start: AnsiStyle = {}): ParsedAnsi {
   const spans: AnsiSpan[] = [];
   let style = start;
   let last = 0;

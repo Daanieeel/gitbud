@@ -580,3 +580,28 @@ export interface IssueTimelineEvent {
    * (vs. a plain issue), so grouped mentions can say "N pull requests" vs "N issues". */
   source_issue_is_pull_request: boolean | null;
 }
+
+export type InstallableTool = "gpg" | "git-lfs";
+
+export interface InstallPlan {
+  /** Package manager display name, `null` when this machine has none. */
+  manager: string | null;
+  /** Whether GitBud can run the install itself. */
+  automatic: boolean;
+  manual_command: string | null;
+  error: string | null;
+}
+
+export interface InstallOutcome {
+  installed: boolean;
+  manual_command: string | null;
+  message: string | null;
+}
+
+export type EditorCliState = "installed" | "missing" | "app-missing" | "unsupported";
+
+export interface EditorCliStatus {
+  state: EditorCliState;
+  command: string;
+  editor_name: string;
+}

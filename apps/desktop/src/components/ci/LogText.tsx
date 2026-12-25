@@ -15,7 +15,9 @@ const PALETTE = [
 ];
 
 function cssColor(color: number | string | undefined): string | undefined {
-  return typeof color === "number" ? PALETTE[color % 8] : color;
+  if (color === undefined) return undefined;
+  // A literal CSS color is no number, so it finds no palette entry and is used as it is.
+  return PALETTE[Number(color) % 8] ?? String(color);
 }
 
 function css(style: AnsiStyle): CSSProperties | undefined {

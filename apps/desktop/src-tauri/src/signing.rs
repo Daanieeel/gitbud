@@ -1,4 +1,5 @@
 use crate::process_ext::NoWindowExt;
+use crate::tool_path::augmented_path;
 use git2::{Config, Repository};
 use std::process::{Command, Output};
 
@@ -6,7 +7,7 @@ use std::process::{Command, Output};
 /// stderr is empty (some tools, like ssh-keygen's overwrite prompt, write there instead) and to
 /// a generic message when both are empty (e.g. the process was killed, or declined a prompt with
 /// no input attached and printed nothing at all).
-fn output_error(output: &Output) -> String {
+pub(crate) fn output_error(output: &Output) -> String {
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
     if !stderr.is_empty() {
         return stderr;
@@ -18,38 +19,8 @@ fn output_error(output: &Output) -> String {
     "command failed with no output".to_string()
 }
 
-/// Extra directories where Homebrew (and Linuxbrew) install binaries. GUI apps launched from
-/// Finder/Dock/systemd — unlike a shell — never source `.zprofile`/`.bashrc`, so they inherit
-/// the OS's bare-bones default PATH, which doesn't include Homebrew's prefix. That's why `brew`
-/// and anything it installed (like `gnupg`) can be "not found" here even though a Terminal on
-/// the same machine finds them fine. Appended, never prepended, so a PATH entry already present
-/// still wins.
-fn augmented_path() -> std::ffi::OsString {
-    let extra: &[&str] = if cfg!(target_os = "macos") {
-        &[
-            "/opt/homebrew/bin",
-            "/opt/homebrew/sbin",
-            "/usr/local/bin",
-            "/usr/local/sbin",
-        ]
-    } else {
-        &[
-            "/home/linuxbrew/.linuxbrew/bin",
-            "/home/linuxbrew/.linuxbrew/sbin",
-            "/usr/local/bin",
-        ]
-    };
-    match std::env::var_os("PATH") {
-        Some(path) => std::env::join_paths(
-            std::env::split_paths(&path).chain(extra.iter().map(std::path::PathBuf::from)),
-        )
-        .unwrap_or(path),
-        None => extra.join(":").into(),
-    }
-}
-
-/// `Command::new`, but with `augmented_path` merged into the child's `PATH` so it can find
-/// Homebrew-installed tools regardless of how GitBud itself was launched.
+/// `Command::new`, but with [`augmented_path`] as the child's `PATH` so it can find installed
+/// tools regardless of how GitBud itself was launched.
 pub(crate) fn command_with_path(program: &str) -> Command {
     let mut cmd = Command::new(program);
     cmd.env("PATH", augmented_path()).no_window();
@@ -63,23 +34,6 @@ pub fn has_gpg() -> bool {
         .output()
         .map(|o| o.status.success())
         .unwrap_or(false)
-}
-
-/// Installs GnuPG via Homebrew (`brew install gnupg`) — macOS/Linux only, since that's the only
-/// package manager GitBud offers a one-click install through. Blocks until brew finishes (which
-/// can be well over a minute on a cold cache), so callers should run this off the UI thread and
-/// show it as busy, then re-check `has_gpg` once it resolves rather than trusting this call
-/// alone — a nonzero exit here doesn't necessarily mean gpg is still missing (e.g. "already
-/// installed" isn't a hard failure worth surfacing).
-pub fn install_gpg_via_brew() -> Result<(), String> {
-    let output = command_with_path("brew")
-        .args(["install", "gnupg"])
-        .output()
-        .map_err(|e| format!("couldn't run brew: {e}"))?;
-    if !output.status.success() {
-        return Err(output_error(&output));
-    }
-    Ok(())
 }
 
 /// Lists this machine's GPG secret keys as (key id, user id) pairs, for "import an existing key".
@@ -365,8 +319,7 @@ mod tests {
     fn command_with_path_augments_path_with_homebrew_dirs() {
         // Regression test: GUI-launched apps (Finder/Dock/systemd, unlike a shell) inherit a
         // bare-bones PATH that skips Homebrew's prefix entirely, which used to make `has_gpg`
-        // report gpg as missing and `install_gpg_via_brew` fail with "couldn't run brew: No
-        // such file or directory" even when both were installed and working fine from a
+        // report gpg as missing even when both were installed and working fine from a
         // Terminal on the same machine.
         let cmd = command_with_path("gpg");
         let path_value = cmd
@@ -380,7 +333,7 @@ mod tests {
         if cfg!(target_os = "macos") {
             assert!(path_value.contains("/opt/homebrew/bin"));
             assert!(path_value.contains("/usr/local/bin"));
-        } else {
+        } else if cfg!(target_os = "linux") {
             assert!(path_value.contains("linuxbrew"));
         }
     }

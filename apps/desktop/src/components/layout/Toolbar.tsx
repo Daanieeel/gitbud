@@ -8,7 +8,6 @@ import {
   ArrowUpIcon,
 } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { toast } from "sonner";
 import { useGitHubStore } from "@/store/useGitHubStore";
 import { useRepoStore } from "@/store/useRepoStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
@@ -18,6 +17,7 @@ import { useGitSync } from "@/hooks/queries/useGitSync";
 import { usePullRequestList } from "@/hooks/queries/usePullRequests";
 import { usePRStore } from "@/store/usePRStore";
 import { api } from "@/lib/tauri";
+import { openInEditor } from "@/lib/openInEditor";
 import { queryKeys } from "@/lib/queryKeys";
 import { firstMatch } from "@/lib/utils";
 import { detectRemoteProvider } from "@/lib/remote-provider";
@@ -177,10 +177,8 @@ export function Toolbar() {
                 variant="ghost"
                 size="icon"
                 onClick={() => {
-                  if (!repoPath || !favoriteEditorId) return;
-                  void api
-                    .openInEditor(repoPath, favoriteEditorId, customEditorCommand)
-                    .catch((err) => toast.error(String(err)));
+                  if (!repoPath) return;
+                  void openInEditor(repoPath);
                 }}
               >
                 {favoriteEditorOption ? (
