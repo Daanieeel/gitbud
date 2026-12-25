@@ -5,7 +5,9 @@ import type {
   BlameLine,
   BranchInfo,
   BranchProtectionRequirements,
+  CheckDetail,
   CheckRun,
+  JobLog,
   CherryPickResult,
   ClosingIssueRef,
   CommitDetail,
@@ -679,6 +681,12 @@ export const api = {
     }),
   githubListCheckRuns: (repoPath: string, login: string, sha: string) =>
     invoke<CheckRun[]>("github_list_check_runs", { repoPath, login, sha }),
+  githubGetCheckDetail: (repoPath: string, login: string, checkUrl: string) =>
+    invoke<CheckDetail>("github_get_check_detail", { repoPath, login, checkUrl }),
+  githubGetJobLog: (repoPath: string, login: string, jobId: string) =>
+    invoke<JobLog>("github_get_job_log", { repoPath, login, jobId }),
+  githubRerunFailedJobs: (repoPath: string, login: string, runId: string) =>
+    invoke<void>("github_rerun_failed_jobs", { repoPath, login, runId }),
   githubGetCommitVerification: (repoPath: string, login: string, sha: string) =>
     invoke<CommitVerification>("github_get_commit_verification", { repoPath, login, sha }),
   githubListUserRepos: (login: string) => invoke<GitHubRepo[]>("github_list_user_repos", { login }),

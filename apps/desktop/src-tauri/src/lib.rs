@@ -2297,6 +2297,38 @@ async fn github_list_closing_issues(
     github::api::list_closing_issues(&host, &token, &owner, &repo, number).await
 }
 
+// --- github: CI check details ---
+
+#[tauri::command]
+async fn github_get_check_detail(
+    repo_path: String,
+    login: String,
+    check_url: String,
+) -> Result<github::actions::CheckDetail, String> {
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    github::actions::get_check_detail(&host, &token, &owner, &repo, &check_url).await
+}
+
+#[tauri::command]
+async fn github_get_job_log(
+    repo_path: String,
+    login: String,
+    job_id: String,
+) -> Result<github::actions::JobLog, String> {
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    github::actions::get_job_log(&host, &token, &owner, &repo, &job_id).await
+}
+
+#[tauri::command]
+async fn github_rerun_failed_jobs(
+    repo_path: String,
+    login: String,
+    run_id: String,
+) -> Result<(), String> {
+    let (host, token, owner, repo) = github_resolve(&repo_path, &login)?;
+    github::actions::rerun_failed_jobs(&host, &token, &owner, &repo, &run_id).await
+}
+
 // --- github: issues (Issues tab) ---
 
 #[tauri::command]
@@ -3045,6 +3077,9 @@ pub fn run() {
             github_create_review_comment,
             github_reply_to_review_comment,
             github_list_check_runs,
+            github_get_check_detail,
+            github_get_job_log,
+            github_rerun_failed_jobs,
             get_cached_check_runs,
             cache_avatar,
             get_cached_avatar,
