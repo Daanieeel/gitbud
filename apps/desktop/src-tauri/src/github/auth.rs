@@ -1,4 +1,5 @@
 use super::client;
+use super::etag;
 use super::token_cache::TokenCache;
 use crate::process_ext::NoWindowExt;
 use serde::{Deserialize, Serialize};
@@ -183,6 +184,7 @@ pub fn remove_account(login: &str) -> Result<Vec<Account>, String> {
         let _ = entry.delete_credential();
     }
     TokenCache::global().forget(login);
+    etag::forget_account(login);
     let mut accounts = list_accounts()?;
     accounts.retain(|a| a.login != login);
     save_accounts(&accounts)?;

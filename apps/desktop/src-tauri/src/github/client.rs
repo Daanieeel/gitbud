@@ -9,6 +9,7 @@ use reqwest::{Method, StatusCode};
 use serde::{Deserialize, Serialize};
 
 use super::auth::{api_base, graphql_base};
+use super::etag::Conditional;
 use super::events;
 use super::token_cache::TokenCache;
 
@@ -236,19 +237,40 @@ pub(super) async fn send_with_retry(
     builder: reqwest::RequestBuilder,
 ) -> Result<reqwest::Response, String> {
     let (client, request) = builder.build_split();
-    let request = request.map_err(send_err)?;
+    let mut request = request.map_err(send_err)?;
     let authorization = request
         .headers()
         .get(AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
+    // Only GETs of a known account are revalidated: the account is part of the cache key.
+    let account = authorization
+        .as_deref()
+        .and_then(|a| a.strip_prefix("Bearer "))
+        .and_then(|token| TokenCache::global().login_for(token))
+        .filter(|_| request.method() == Method::GET);
+    let conditional = match account {
+        Some(account) => Some(Conditional::prepare(account, &mut request).await),
+        None => None,
+    };
+    let res = execute(client, request, authorization.as_deref()).await?;
+    match conditional {
+        Some(conditional) => conditional.apply(res).await,
+        None => Ok(res),
+    }
+}
+
+async fn execute(
+    client: reqwest::Client,
+    mut next: reqwest::Request,
+    authorization: Option<&str>,
+) -> Result<reqwest::Response, String> {
     let mut attempt = 0;
-    let mut next = request;
     loop {
         let retry = next.try_clone();
         let res = client.execute(next).await.map_err(send_err)?;
         if res.status() == StatusCode::UNAUTHORIZED {
-            if let Some(message) = reject_token(authorization.as_deref()) {
+            if let Some(message) = reject_token(authorization) {
                 return Err(message);
             }
         }
