@@ -23,6 +23,7 @@ mod submodules;
 mod system;
 mod tags;
 mod watch;
+mod workflows;
 mod workspaces;
 mod worktrees;
 
@@ -590,9 +591,19 @@ async fn blame_file(repo_path: String, path: String) -> Result<Vec<blame::BlameL
 
 #[tauri::command]
 async fn load_repos() -> Result<Vec<config::RepoEntry>, String> {
-    tauri::async_runtime::spawn_blocking(config::load_repos)
+    tauri::async_runtime::spawn_blocking(|| config::sync_repos(None).map(|(repos, _)| repos))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// The repo list if `path`'s entry changed since it was stored, `None` otherwise.
+#[tauri::command]
+async fn sync_repo(path: String) -> Result<Option<Vec<config::RepoEntry>>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        config::sync_repos(Some(&path)).map(|(repos, changed)| changed.then_some(repos))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -604,9 +615,37 @@ async fn add_repo(path: String) -> Result<Vec<config::RepoEntry>, String> {
 
 #[tauri::command]
 async fn remove_repo(path: String) -> Result<Vec<config::RepoEntry>, String> {
-    tauri::async_runtime::spawn_blocking(move || config::remove_repo(&path))
+    tauri::async_runtime::spawn_blocking(move || {
+        let repos = config::remove_repo(&path)?;
+        workspaces::replace_repo_path(&path, None)?;
+        Ok(repos)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn find_missing_repos(paths: Vec<String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || config::find_missing(&paths))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+#[derive(serde::Serialize)]
+struct Relocated {
+    repos: Vec<config::RepoEntry>,
+    path: String,
+}
+
+#[tauri::command]
+async fn relocate_repo(old_path: String, new_path: String) -> Result<Relocated, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (repos, path) = config::relocate_repo(&old_path, &new_path)?;
+        workspaces::replace_repo_path(&old_path, Some(&path))?;
+        Ok(Relocated { repos, path })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Moves a repo's local folder to the OS trash (Recycle Bin / Trash / freedesktop trash,
@@ -1152,10 +1191,17 @@ async fn git_publish(app: AppHandle, repo_path: String, url: String) -> Result<(
 }
 
 #[tauri::command]
-async fn git_clone(app: AppHandle, url: String, dest: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || git_shell::clone(&app, &url, &dest, &dest))
-        .await
-        .map_err(|e| e.to_string())?
+async fn git_clone(
+    app: AppHandle,
+    url: String,
+    dest: String,
+    ssh_key_path: Option<String>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        git_shell::clone(&app, &url, &dest, ssh_key_path.as_deref(), &dest)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 // Dispatched the same way (spawn_blocking) as the git ops it cancels: if fetch/pull/push are
@@ -1227,6 +1273,38 @@ async fn checkout_pull_request(
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         git_shell::checkout_pull_request(&app, &repo_path, number, &repo_path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn checkout_pull_request_branch(
+    app: AppHandle,
+    repo_path: String,
+    number: u64,
+    head_ref: String,
+    head_sha: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        git_shell::checkout_pull_request_branch(
+            &app, &repo_path, number, &head_ref, &head_sha, &repo_path,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn expected_pr_workflows(
+    repo_path: String,
+    head_sha: String,
+    base_sha: String,
+    head_ref: String,
+    base_ref: String,
+) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        workflows::expected_for_pr(&repo_path, &head_sha, &base_sha, &head_ref, &base_ref)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -2880,6 +2958,9 @@ pub fn run() {
             update_submodule,
             update_all_submodules,
             load_repos,
+            sync_repo,
+            find_missing_repos,
+            relocate_repo,
             add_repo,
             remove_repo,
             move_repo_to_trash,
@@ -2941,6 +3022,8 @@ pub fn run() {
             get_upstream_ahead_behind,
             sync_upstream,
             checkout_pull_request,
+            checkout_pull_request_branch,
+            expected_pr_workflows,
             path_exists,
             open_in_terminal,
             open_in_editor,

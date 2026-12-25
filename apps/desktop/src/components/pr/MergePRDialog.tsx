@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLinkIcon, GitMergeIcon, TriangleAlertIcon } from "lucide-react";
+import { CircleDashedIcon, ExternalLinkIcon, GitMergeIcon, TriangleAlertIcon } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@gitbud/ui/button";
@@ -13,13 +13,18 @@ import { BranchName } from "@gitbud/ui/branch-name";
 import { SingleSelectField } from "./SingleSelectField";
 import { useMergePullRequest } from "@/hooks/queries/usePullRequests";
 import { useBranches } from "@/hooks/queries/useBranches";
+import { usePullRequestMeta } from "@/hooks/queries/usePullRequestMeta";
+import { useExpectedWorkflows } from "@/hooks/queries/useExpectedWorkflows";
+import { missingChecksWarning } from "@/lib/missingChecks";
+import { ConflictNotice } from "./ConflictNotice";
 import { prPollIntervalMs, useCheckRuns, useIsPrTabActive } from "@/hooks/queries/useCheckRuns";
 import { CheckRunsRefresh } from "./CheckRunsRefresh";
 import { runIcon, runStatusLabel } from "./CIBadge";
 import { api } from "@/lib/tauri";
 import { queryKeys } from "@/lib/queryKeys";
 import { takePrefetchedMergeSettings } from "@/lib/mergeSettingsPrefetch";
-import { mergeReadiness } from "@/lib/mergeReadiness";
+import { conflictChecksExplanation, mergeReadiness } from "@/lib/mergeReadiness";
+import { firstMatch } from "@/lib/utils";
 import { cn } from "@gitbud/ui/utils";
 import type { PullRequest, RepoMergeSettings } from "@/lib/types";
 
@@ -57,7 +62,22 @@ const METHODS: {
   },
 ];
 
-export function MergePRDialog({ open, onOpenChange, repoPath, login, pr }: MergePRDialogProps) {
+export function MergePRDialog({
+  open,
+  onOpenChange,
+  repoPath,
+  login,
+  pr: openedPr,
+}: MergePRDialogProps) {
+  const isPrTabActive = useIsPrTabActive();
+  // A list-sourced PR never says whether it can merge, so the dialog asks for the single PR.
+  const { data: meta } = usePullRequestMeta(
+    open ? repoPath : null,
+    open ? login : null,
+    open ? openedPr : null,
+    open ? prPollIntervalMs(openedPr, isPrTabActive, true) : null,
+  );
+  const pr = meta ?? openedPr;
   const mergePRMutation = useMergePullRequest(repoPath, login);
   const queryClient = useQueryClient();
 
@@ -80,7 +100,6 @@ export function MergePRDialog({ open, onOpenChange, repoPath, login, pr }: Merge
   const baseOptions = localBranchNames.includes(pr.base_ref)
     ? localBranchNames
     : [pr.base_ref, ...localBranchNames];
-  const isPrTabActive = useIsPrTabActive();
   const {
     data: runs = null,
     refetch: refetchRuns,
@@ -94,14 +113,30 @@ export function MergePRDialog({ open, onOpenChange, repoPath, login, pr }: Merge
   );
   const [repoSettings, setRepoSettings] = useState<RepoMergeSettings | null>(null);
 
+  // Whether check runs have been fetched live since this opening, so an empty list from the local
+  // mirror never reads as "GitHub reported nothing".
+  const [checksSettled, setChecksSettled] = useState(false);
+
   // Force a fresh check-runs fetch every time this dialog opens — you're about to merge, so a
   // 20s-stale CI result (the shared staleTime CIBadge also uses) isn't good enough here.
   useEffect(() => {
+    setChecksSettled(false);
+    if (!open) return;
+    let cancelled = false;
+    void queryClient
+      .invalidateQueries({ queryKey: queryKeys.checkRuns(repoPath, login, pr.head_sha) })
+      .then(() => !cancelled && setChecksSettled(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [open, repoPath, login, pr.head_sha, queryClient]);
+
+  useEffect(() => {
     if (open)
       void queryClient.invalidateQueries({
-        queryKey: queryKeys.checkRuns(repoPath, login, pr.head_sha),
+        queryKey: queryKeys.prMeta(repoPath, login, pr.number),
       });
-  }, [open, repoPath, login, pr.head_sha, queryClient]);
+  }, [open, repoPath, login, pr.number, queryClient]);
 
   // Reset per-open state right at the moment the dialog opens, mirroring CreatePRDialog.
   const wasOpenRef = useRef(false);
@@ -162,6 +197,34 @@ export function MergePRDialog({ open, onOpenChange, repoPath, login, pr }: Merge
   const readiness = mergeReadiness(pr, runs, [], [], null, null);
   const allChecksPassing =
     runs !== null && (readiness.checksState === "passing" || readiness.checksState === "none");
+  // Conflicts are a property of the current base only; a retargeted PR is GitHub's to judge.
+  const conflicts = targetBase === pr.base_ref ? readiness.conflictState : "clean";
+  const blockedReason = firstMatch([
+    [conflicts === "conflicted", `Resolve the merge conflicts with ${pr.base_ref} first`],
+  ]);
+  const { data: workflows } = useExpectedWorkflows(open ? repoPath : null, pr, targetBase);
+  const missingChecks = missingChecksWarning({
+    checkRuns: runs,
+    settled: checksSettled,
+    conflicts,
+    workflows,
+  });
+  const cautionReason = firstMatch([
+    [conflicts === "unknown", "GitHub is still checking for conflicts"],
+    [runs === null || (runs.length === 0 && !checksSettled), "Checks are still loading"],
+    [missingChecks !== null, "No checks have been reported for this commit"],
+    [!allChecksPassing, "Not all checks have passed yet"],
+  ]);
+  const mergeButton = (
+    <Button
+      variant={cautionReason || blockedReason ? "secondary" : "default"}
+      disabled={merging || !commitTitle.trim() || blockedReason !== null}
+      onClick={() => void submit()}
+    >
+      <GitMergeIcon className="size-3.5" />
+      {merging ? "Merging…" : METHODS.find((m) => m.key === method)?.label}
+    </Button>
+  );
 
   const submit = async () => {
     setMerging(true);
@@ -197,8 +260,10 @@ export function MergePRDialog({ open, onOpenChange, repoPath, login, pr }: Merge
             <span className="shrink-0 pr-4 text-muted-foreground">#{pr.number}</span>
           </DialogTitle>
         </DialogHeader>
-        <div className="flex flex-col gap-3">
-          <div className="flex min-w-0 items-center gap-2 text-sm">
+        {/* Only this part scrolls in a small window, so the merge button stays in reach. The
+         * negative margin keeps focus rings from being clipped. */}
+        <div className="-mx-1 flex min-h-0 flex-col gap-3 overflow-y-auto px-1 py-1">
+          <div className="flex min-w-0 shrink-0 items-center gap-2 text-sm">
             <SingleSelectField
               options={baseOptions.map((name) => ({
                 key: name,
@@ -222,10 +287,18 @@ export function MergePRDialog({ open, onOpenChange, repoPath, login, pr }: Merge
             </div>
           )}
 
-          {readiness.conflictState === "conflicted" && targetBase === pr.base_ref && (
-            <div className="flex items-center gap-1.5 rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive">
-              <TriangleAlertIcon className="size-3.5 shrink-0" />
-              This branch has conflicts with {pr.base_ref} and may not be mergeable.
+          {conflicts === "conflicted" && (
+            <ConflictNotice
+              repoPath={repoPath}
+              pr={pr}
+              title={`Merging is disabled: conflicts with ${pr.base_ref}`}
+              detail={conflictChecksExplanation(pr.base_ref)}
+            />
+          )}
+          {conflicts === "unknown" && (
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <CircleDashedIcon className="size-3.5 shrink-0 animate-spin" />
+              Checking for conflicts…
             </div>
           )}
 
@@ -249,6 +322,11 @@ export function MergePRDialog({ open, onOpenChange, repoPath, login, pr }: Merge
                       <Skeleton className="ml-auto h-3 w-14" />
                     </div>
                   ))}
+                </div>
+              ) : missingChecks ? (
+                <div className="flex gap-1.5 px-1 py-0.5 text-caution">
+                  <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+                  <span>{missingChecks}</span>
                 </div>
               ) : runs.length === 0 ? (
                 <span className="text-muted-foreground">No checks reported</span>
@@ -325,7 +403,7 @@ export function MergePRDialog({ open, onOpenChange, repoPath, login, pr }: Merge
             value={commitMessage}
             onChange={setCommitMessage}
             onUploadImage={uploadImage}
-            className="min-h-[120px]"
+            className="max-h-[30vh] min-h-[120px] shrink-0"
           />
         </div>
         <DialogFooter className="sm:items-center sm:gap-4">
@@ -337,25 +415,16 @@ export function MergePRDialog({ open, onOpenChange, repoPath, login, pr }: Merge
           >
             Delete branch after merge
           </CheckboxGroup>
-          {allChecksPassing ? (
-            <Button disabled={merging || !commitTitle.trim()} onClick={() => void submit()}>
-              <GitMergeIcon className="size-3.5" />
-              {merging ? "Merging…" : METHODS.find((m) => m.key === method)?.label}
-            </Button>
-          ) : (
+          {blockedReason || cautionReason ? (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button
-                  variant="secondary"
-                  disabled={merging || !commitTitle.trim()}
-                  onClick={() => void submit()}
-                >
-                  <GitMergeIcon className="size-3.5" />
-                  {merging ? "Merging…" : METHODS.find((m) => m.key === method)?.label}
-                </Button>
+                {/* A disabled button gets no pointer events, so the wrapper carries the tooltip. */}
+                <span className="flex flex-col">{mergeButton}</span>
               </TooltipTrigger>
-              <TooltipContent>Not all checks have passed yet</TooltipContent>
+              <TooltipContent>{blockedReason ?? cautionReason}</TooltipContent>
             </Tooltip>
+          ) : (
+            mergeButton
           )}
         </DialogFooter>
       </DialogContent>

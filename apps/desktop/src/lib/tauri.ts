@@ -199,6 +199,10 @@ export const api = {
   updateAllSubmodules: (repoPath: string) => invoke<void>("update_all_submodules", { repoPath }),
 
   loadRepos: () => invoke<RepoEntry[]>("load_repos"),
+  syncRepo: (path: string) => invoke<RepoEntry[] | null>("sync_repo", { path }),
+  findMissingRepos: (paths: string[]) => invoke<string[]>("find_missing_repos", { paths }),
+  relocateRepo: (oldPath: string, newPath: string) =>
+    invoke<{ repos: RepoEntry[]; path: string }>("relocate_repo", { oldPath, newPath }),
   addRepo: (path: string) => invoke<RepoEntry[]>("add_repo", { path }),
   removeRepo: (path: string) => invoke<RepoEntry[]>("remove_repo", { path }),
   moveRepoToTrash: (repoPath: string) => invoke<void>("move_repo_to_trash", { repoPath }),
@@ -266,7 +270,8 @@ export const api = {
   gitAbortPull: (repoPath: string) => invoke<void>("git_abort_pull", { repoPath }),
   gitPush: (repoPath: string) => invoke<void>("git_push", { repoPath }),
   gitPublish: (repoPath: string, url: string) => invoke<void>("git_publish", { repoPath, url }),
-  gitClone: (url: string, dest: string) => invoke<void>("git_clone", { url, dest }),
+  gitClone: (url: string, dest: string, sshKeyPath?: string) =>
+    invoke<void>("git_clone", { url, dest, sshKeyPath }),
   cancelGitOperation: (eventId: string) =>
     invoke<void>("cancel_git_operation", { repoPath: eventId }),
   getAheadBehind: (repoPath: string) => invoke<AheadBehind>("get_ahead_behind", { repoPath }),
@@ -278,6 +283,15 @@ export const api = {
     invoke<AheadBehind | null>("get_upstream_ahead_behind", { repoPath, branch }),
   syncUpstream: (repoPath: string, branch: string) =>
     invoke<void>("sync_upstream", { repoPath, branch }),
+  checkoutPullRequestBranch: (repoPath: string, number: number, headRef: string, headSha: string) =>
+    invoke<string>("checkout_pull_request_branch", { repoPath, number, headRef, headSha }),
+  expectedPrWorkflows: (
+    repoPath: string,
+    headSha: string,
+    baseSha: string,
+    headRef: string,
+    baseRef: string,
+  ) => invoke<string[]>("expected_pr_workflows", { repoPath, headSha, baseSha, headRef, baseRef }),
   checkoutPullRequest: (repoPath: string, number: number) =>
     invoke<string>("checkout_pull_request", { repoPath, number }),
 

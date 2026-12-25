@@ -31,6 +31,7 @@ import { useLabels } from "@/hooks/queries/usePRMetadataOptions";
 import { CIBadge } from "./CIBadge";
 import { LabelChip } from "./LabelChip";
 import { MergePRDialog } from "./MergePRDialog";
+import { PRListConflictMarker } from "./PRConflictBadge";
 import { Skeleton } from "@gitbud/ui/skeleton";
 
 type PRStatus = "merged" | "draft" | "closed" | "open";
@@ -235,6 +236,13 @@ export function PRList({
                                 pr.number === selectedNumber,
                               )}
                             />
+                            {status !== "merged" && status !== "closed" && (
+                              <PRListConflictMarker
+                                repoPath={repoPath}
+                                login={login}
+                                number={pr.number}
+                              />
+                            )}
                             {pr.merged && (
                               <span className="rounded bg-accent-purple/20 px-1 text-accent-purple">
                                 merged

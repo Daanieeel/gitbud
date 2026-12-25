@@ -143,6 +143,8 @@ export const useIdentityStore = create<IdentityState>((set, get) => ({
   },
 
   syncRepoIdentity: async (repoPath) => {
+    // There is no git config to write into; App re-runs this once the folder is back.
+    if (useRepoStore.getState().missing.includes(repoPath)) return;
     const override =
       useRepoStore.getState().repos.find((r) => r.path === repoPath)?.identity_id ?? null;
     let identityId = override ?? useSettingsStore.getState().settings.default_identity_id;

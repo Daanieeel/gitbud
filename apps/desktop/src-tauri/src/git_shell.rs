@@ -173,6 +173,17 @@ fn run_streaming(
     args: &[&str],
     event_id: &str,
 ) -> Result<(), String> {
+    run_streaming_with_key(app, cwd, args, event_id, None)
+}
+
+/// `run_streaming`, authenticating SSH with one specific key when given.
+fn run_streaming_with_key(
+    app: &AppHandle,
+    cwd: Option<&str>,
+    args: &[&str],
+    event_id: &str,
+    ssh_key_path: Option<&str>,
+) -> Result<(), String> {
     let mut command = Command::new(crate::settings::git_binary());
     command
         .args(args)
@@ -188,6 +199,13 @@ fn run_streaming(
         command.env(
             "GIT_SSH_COMMAND",
             "ssh -o BatchMode=yes -o ConnectTimeout=15",
+        );
+    }
+    if let Some(key_path) = ssh_key_path {
+        let escaped = key_path.replace('\'', "'\\''");
+        command.env(
+            "GIT_SSH_COMMAND",
+            format!("ssh -i '{escaped}' -o IdentitiesOnly=yes -o BatchMode=yes"),
         );
     }
 
@@ -508,8 +526,20 @@ pub fn update_all_submodules(
     )
 }
 
-pub fn clone(app: &AppHandle, url: &str, dest: &str, event_id: &str) -> Result<(), String> {
-    run_streaming(app, None, &["clone", "--progress", url, dest], event_id)
+pub fn clone(
+    app: &AppHandle,
+    url: &str,
+    dest: &str,
+    ssh_key_path: Option<&str>,
+    event_id: &str,
+) -> Result<(), String> {
+    run_streaming_with_key(
+        app,
+        None,
+        &["clone", "--progress", url, dest],
+        event_id,
+        ssh_key_path,
+    )
 }
 
 /// Fetches a PR's head ref and checks it out as a local tracking branch `pr-{number}`,
@@ -530,6 +560,43 @@ pub fn checkout_pull_request(
     )?;
     run_streaming(app, Some(repo_path), &["checkout", &local_branch], event_id)?;
     Ok(local_branch)
+}
+
+/// Whether `origin/{head_ref}` is exactly the PR's head commit, i.e. the PR's branch lives in this
+/// repository (not a fork) and pushing to it updates the PR. Comparing the commit matters: a fork
+/// PR's `head_ref` is often a name like "main" that also exists on origin.
+fn origin_branch_is_at(repo_path: &str, head_ref: &str, head_sha: &str) -> bool {
+    git2::Repository::open(repo_path)
+        .ok()
+        .and_then(|repo| {
+            repo.refname_to_id(&format!("refs/remotes/origin/{head_ref}"))
+                .ok()
+        })
+        .is_some_and(|oid| oid.to_string() == head_sha)
+}
+
+/// Checks out the branch a conflict should be resolved on: the PR's own head branch when it lives
+/// on origin, otherwise the read-only style `pr-{number}` copy `checkout_pull_request` makes.
+pub fn checkout_pull_request_branch(
+    app: &AppHandle,
+    repo_path: &str,
+    number: u64,
+    head_ref: &str,
+    head_sha: &str,
+    event_id: &str,
+) -> Result<String, String> {
+    // Best effort: a deleted or fork-only branch simply fails to fetch and falls through.
+    let _ = run_streaming(
+        app,
+        Some(repo_path),
+        &["fetch", "origin", head_ref],
+        event_id,
+    );
+    if !origin_branch_is_at(repo_path, head_ref, head_sha) {
+        return checkout_pull_request(app, repo_path, number, event_id);
+    }
+    run_streaming(app, Some(repo_path), &["checkout", head_ref], event_id)?;
+    Ok(head_ref.to_string())
 }
 
 /// Fetches `upstream` and fast-forwards the given local branch to `upstream/{branch}`.
@@ -633,5 +700,32 @@ mod tests {
         let result = cancel("no-such-event-id");
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("No running git operation"));
+    }
+}
+
+#[cfg(test)]
+mod pr_branch_tests {
+    use super::origin_branch_is_at;
+
+    #[test]
+    fn only_an_origin_branch_at_the_pr_head_counts() {
+        let dir = std::env::temp_dir().join(format!("gitbud-pr-branch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let repo = git2::Repository::init(&dir).unwrap();
+        let sig = git2::Signature::now("t", "t@example.com").unwrap();
+        let tree = repo
+            .find_tree(repo.index().unwrap().write_tree().unwrap())
+            .unwrap();
+        let oid = repo
+            .commit(Some("HEAD"), &sig, &sig, "c", &tree, &[])
+            .unwrap();
+        repo.reference("refs/remotes/origin/feature", oid, true, "test")
+            .unwrap();
+        let path = dir.to_string_lossy().to_string();
+
+        assert!(origin_branch_is_at(&path, "feature", &oid.to_string()));
+        assert!(!origin_branch_is_at(&path, "feature", &"0".repeat(40)));
+        assert!(!origin_branch_is_at(&path, "missing", &oid.to_string()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

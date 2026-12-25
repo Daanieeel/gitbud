@@ -286,7 +286,7 @@ export function CreatePRDialog({ open, onOpenChange }: CreatePRDialogProps) {
               value={body}
               onChange={setBody}
               onUploadImage={uploadImage}
-              className="min-h-[140px] shrink-0"
+              className="max-h-[40vh] min-h-[140px] shrink-0"
             />
             <div className="flex shrink-0 gap-1 border-b border-border text-sm">
               <button

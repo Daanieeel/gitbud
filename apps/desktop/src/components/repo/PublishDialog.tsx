@@ -17,6 +17,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@gitbud/ui/select";
 import { cn } from "@gitbud/ui/utils";
 import { useGitHubStore } from "@/store/useGitHubStore";
+import { useRepoStore } from "@/store/useRepoStore";
 import { api } from "@/lib/tauri";
 import { runGitSync } from "@/lib/gitSync";
 import { queryClient } from "@/lib/queryClient";
@@ -137,6 +138,8 @@ export function PublishDialog({
     } catch (e) {
       setError(String(e));
     } finally {
+      // Even a failed push may have added `origin`, which is what the sidebar groups by.
+      void useRepoStore.getState().syncRepo(repoPath);
       setPublishing(false);
     }
   };
@@ -161,6 +164,8 @@ export function PublishDialog({
     } catch (e) {
       setError(String(e));
     } finally {
+      // Even a failed push may have added `origin`, which is what the sidebar groups by.
+      void useRepoStore.getState().syncRepo(repoPath);
       setPublishing(false);
     }
   };
