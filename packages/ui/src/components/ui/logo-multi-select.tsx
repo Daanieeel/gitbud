@@ -65,7 +65,9 @@ export function LogoMultiSelect({
           aria-label={placeholder}
           className={cn("w-fit justify-between font-normal", className)}
         >
-          <span className="truncate">{selected.length} selected</span>
+          <span className="truncate">
+            {selected.length > 0 ? `${selected.length} selected` : placeholder}
+          </span>
           <ChevronDownIcon className="size-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>

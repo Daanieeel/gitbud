@@ -60,7 +60,7 @@ function Pane({
         className="min-h-0 flex-1 overflow-auto font-mono text-xs [tab-size:4]"
       >
         <div
-          className="relative"
+          className="relative min-w-full"
           style={{ height: virtualizer.getTotalSize(), width: `calc(${layout.columns}ch + 4rem)` }}
         >
           {virtualizer.getVirtualItems().map((item) => {
